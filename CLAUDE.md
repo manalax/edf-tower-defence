@@ -31,4 +31,5 @@ Co-op (1–4 player) third-person mech horde shooter with a tower-defence layer,
 - Testing: GdUnit4 C# (`gdUnit4.api` 5.1.0-rc7, `gdUnit4.test.adapter` 3.2.0) + GdUnit4 editor addon v6.2.3 in `addons/gdUnit4`. Tests live in `/tests` inside `Bulwark.csproj` and are excluded from `ExportRelease` builds. Pure C# tests need no Godot; mark tests that need the engine `[RequireGodotRuntime]`.
 - Run tests headless: `GODOT_BIN=/Applications/Godot_4.7.2_mono.app/Contents/MacOS/Godot dotnet test Bulwark.sln --settings .runsettings`
 - Run a benchmark: `godot --headless --path . res://tests/bench/<scene>.tscn`
+- After sculpting a map's Terrain3D, re-bake the sim heightfield: `godot --headless --path . --script res://scripts/tools/bake_heightfield.gd -- <scene.tscn> <out.res>` (defaults to the greybox map). `GreyboxMapTest` fails if the bake is stale.
 - Multi-instance netcode testing (from M6): `--host` / `--join 127.0.0.1`

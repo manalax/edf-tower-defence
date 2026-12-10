@@ -16,3 +16,7 @@ indent_style = tab
 [*.{csproj,props,targets,runsettings,xml}]
 indent_style = space
 indent_size = 2
+
+# Third-party plugin code: treat as generated so our analyzers/nullable warnings don't apply.
+[addons/terrain_3d/**.cs]
+generated_code = true

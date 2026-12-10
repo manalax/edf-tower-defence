@@ -16,6 +16,8 @@
     </Loggers>
   </LoggerRunSettings>
   <GdUnit4>
+    <!-- Run Godot-runtime tests without a window/GPU (CI-friendly). -->
+    <Parameters>--headless</Parameters>
     <DisplayName>FullyQualifiedName</DisplayName>
     <CaptureStdOut>true</CaptureStdOut>
   </GdUnit4>

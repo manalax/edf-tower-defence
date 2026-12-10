@@ -19,8 +19,9 @@ Strategy: **single-player vertical slice first**, built on the host-authoritativ
 - [x] **F0.3 Command pipeline + LoopbackTransport.** `INetTransport`, `LoopbackTransport`, command serialisation, host-side command dispatcher with validation hooks.
   - AC: a test sends a dummy command through loopback and the host handler receives and validates it.
   - Done 2026-12-10: `src/Net/{INetTransport,LoopbackTransport,NetWriter,NetReader}.cs`, `src/Net/Commands/` (registry, catalog, sender, dispatcher, pump); wired in `Bootstrap`. AC test: `tests/Net/CommandPipelineTest.cs` (+ malformed/unknown/rejection cases, zero-alloc steady state).
-- [ ] **F0.4 Greybox test map.** Heightfield terrain (about 300×300 m), FOB placeholder, one spawn point, one build zone, a few static obstacles. Debug camera.
+- [x] **F0.4 Greybox test map.** Heightfield terrain (about 300×300 m), FOB placeholder, one spawn point, one build zone, a few static obstacles. Debug camera.
   - AC: loads in under 5 s. `HeightField.Sample(x,z)` matches the rendered terrain within 0.1 m.
+  - Done 2026-12-10: Terrain3D 1.1.0, `scenes/levels/greybox/`, `scripts/tools/{generate_greybox,bake_heightfield}.gd`, `src/Sim/World/HeightField.cs`, `src/Data/HeightFieldData.cs`, `data/maps/greybox/heightfield.res`, `scripts/debug/debug_camera.gd`. Tests: `tests/Levels/GreyboxMapTest.cs` (max error 4.2 mm vs collision; load ≈0.5 s), bench `tests/bench/greybox_load.tscn` (cold windowed launch 3.3 s incl. engine boot).
 - [ ] **F0.5 Debug overlay framework.** Toggleable overlay (FPS, sim ms, counters) that systems can register into.
 
 ## M1 — Mech Feel (single player)
