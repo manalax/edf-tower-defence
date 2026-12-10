@@ -16,8 +16,9 @@ Strategy: **single-player vertical slice first**, built on the host-authoritativ
 - [x] **F0.2 Core services.** `GameClock` (fixed 30 Hz sim tick + interpolation alpha), typed `EventBus`, service registry/bootstrap autoload.
   - AC: unit tests for the tick accumulator and event dispatch.
   - Done 2026-12-10: `src/Core/{GameClock,EventBus,ServiceLocator,Bootstrap}.cs`, autoload `Bootstrap`; tests in `tests/Core/` (accumulator, hitch cap, alpha, ordering, dispatch, zero-alloc publish). Verified 60 ticks in 2 s in a running game.
-- [ ] **F0.3 Command pipeline + LoopbackTransport.** `INetTransport`, `LoopbackTransport`, command serialisation, host-side command dispatcher with validation hooks.
+- [x] **F0.3 Command pipeline + LoopbackTransport.** `INetTransport`, `LoopbackTransport`, command serialisation, host-side command dispatcher with validation hooks.
   - AC: a test sends a dummy command through loopback and the host handler receives and validates it.
+  - Done 2026-12-10: `src/Net/{INetTransport,LoopbackTransport,NetWriter,NetReader}.cs`, `src/Net/Commands/` (registry, catalog, sender, dispatcher, pump); wired in `Bootstrap`. AC test: `tests/Net/CommandPipelineTest.cs` (+ malformed/unknown/rejection cases, zero-alloc steady state).
 - [ ] **F0.4 Greybox test map.** Heightfield terrain (about 300×300 m), FOB placeholder, one spawn point, one build zone, a few static obstacles. Debug camera.
   - AC: loads in under 5 s. `HeightField.Sample(x,z)` matches the rendered terrain within 0.1 m.
 - [ ] **F0.5 Debug overlay framework.** Toggleable overlay (FPS, sim ms, counters) that systems can register into.

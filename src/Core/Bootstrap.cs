@@ -1,11 +1,13 @@
 namespace Bulwark.Core;
 
+using Bulwark.Net;
+using Bulwark.Net.Commands;
 using Godot;
 
 /// <summary>
-/// Autoload (registered as "Bootstrap" in project.godot). Creates the core services before any
-/// scene loads and drives the fixed-step <see cref="GameClock"/> once per rendered frame.
-/// Kept deliberately thin: logic lives in the pure C# services so it can be unit-tested.
+/// Autoload (registered as "Bootstrap" in project.godot) and composition root. Creates the core
+/// services before any scene loads and drives the fixed-step <see cref="GameClock"/> once per frame.
+/// Kept deliberately thin: logic lives in pure C# services so it can be unit-tested.
 /// </summary>
 public partial class Bootstrap : Node
 {
@@ -22,6 +24,17 @@ public partial class Bootstrap : Node
         Events = new EventBus();
         Services.Register(Clock);
         Services.Register(Events);
+
+        // Single player = host with zero remote clients over a loopback transport (ARCHITECTURE §3).
+        // M6 swaps the transport for ENet/Steam; everything else stays the same.
+        INetTransport transport = new LoopbackTransport();
+        var registry = CommandCatalog.CreateRegistry();
+        var dispatcher = new CommandDispatcher(registry, Events);
+        Services.Register(transport);
+        Services.Register(registry);
+        Services.Register(dispatcher);
+        Services.Register(new CommandSender(transport, registry));
+        Clock.Register(new CommandPump(transport, dispatcher), CommandPump.TickOrder);
 
         // Run before every other node's _Process so presentation reads this frame's sim state and Alpha.
         // Default (pausable) process mode: pausing the SceneTree also pauses the sim.
