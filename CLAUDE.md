@@ -1,0 +1,32 @@
+# CLAUDE.md
+
+Co-op (1–4 player) third-person mech horde shooter with a tower-defence layer, built in Godot 4 .NET (C# + GDScript). Working title: **BULWARK**.
+
+## Read first (every session)
+1. `docs/ROADMAP.md`: find the **first feature not marked `[x]`** (or the one the user names). That is the task.
+2. `docs/GDD.md`: design rules (*what* the game does). Read the sections relevant to the feature.
+3. `docs/ARCHITECTURE.md`: technical rules (*how* it is built). Always re-read §3 (sim/presentation split) before writing gameplay code.
+
+## Workflow
+- Build **one roadmap feature at a time**. Mark it `[~]` when you start and `[x]` when all its acceptance criteria are verified. Add a one-line note (date, key files).
+- If a feature is too big for one session, split it into sub-items in ROADMAP.md, then continue.
+- **Don't change design decisions** in GDD.md silently. If something is unclear or seems wrong, ask the user, or add it to GDD §18 Open Questions and pick a reversible default.
+- Record significant technical decisions in ARCHITECTURE §12.
+- Write tests for sim logic (GdUnit4). Write or extend a benchmark scene for any performance-sensitive system.
+- Commit after each completed feature (only when the user has asked for commits/git is set up).
+
+## Non-negotiable technical rules
+- **Swarm enemies and all projectiles are SoA data + MultiMesh.** Never one Node, physics body or Area3D per enemy or projectile.
+- **All gameplay intent goes through command objects validated by the host**, even in single player (LoopbackTransport). No direct sim mutation from UI or input code.
+- Sim code (`src/Sim/`) has no rendering dependencies. Presentation reads sim state.
+- **C# for hot paths** (sim, projectiles, flow fields, netcode, combat, data, save). **GDScript for UI, VFX glue and level scripts.** C# must not depend on GDScript classes.
+- No allocations or LINQ in per-tick hot loops.
+- Content and tunables live in `.tres` Resources under `/data/`, referenced by stable string IDs.
+- Friendly fire and damage rules come only from `DamageResolver` + `CombatRules` (GDD §3.6).
+- All names, art and content are original. Do not copy EDF or Armored Core names, characters, art or audio.
+
+## Environment
+- Godot version: _TBD. Pin it in F0.1 (latest stable 4.x .NET)._
+- Run tests headless: _TBD. Fill in during F0.1 (GdUnit4 CLI command)._
+- Run a benchmark: `godot --headless --path . res://tests/bench/<scene>.tscn`
+- Multi-instance netcode testing (from M6): `--host` / `--join 127.0.0.1`

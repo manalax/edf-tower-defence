@@ -1,0 +1,231 @@
+# Technical Architecture
+
+> Companion to `GDD.md`. This file says **how** things are built. If a technical decision here conflicts with the GDD, the GDD wins on *behaviour* and this file wins on *implementation*. Raise conflicts with the owner.
+> When you make a significant technical decision, add it to §12 (Tech Decision Log).
+
+---
+
+## 1. Engine & Languages
+- **Godot 4.x, .NET edition.** Pin the exact version in `CLAUDE.md` once the project is created (use the latest stable 4.x .NET at that time) and don't upgrade without asking.
+- **Physics:** Jolt (Godot's built-in Jolt integration). It is used **only** for mechs, NPC infantry ragdolls, world collision and a few dynamic props. **The swarm and projectiles never use physics bodies.**
+- **Targets:** Windows (primary), Linux and macOS (best effort). Desktop only, so C# is fine.
+
+### 1.1 C# vs GDScript rule
+| Use **C#** for | Use **GDScript** for |
+|---|---|
+| Swarm simulation, flow fields, spatial hashing | Menus, HUD, Garage UI, lobby UI |
+| Projectile system (player and enemy) | VFX/SFX glue, animation trees |
+| Networking core, serialisation, snapshots | Level scripting (mission triggers, tutorial beats) |
+| Damage/combat resolution, mech controller | Editor tool scripts (`@tool`) for level design |
+| Data model (Resource classes for parts, enemies, etc.) | Quick prototypes that will be thrown away |
+| Save system, economy | |
+
+Cross-language calls: GDScript calls C# through nodes, signals and exported methods. C# **never** depends on GDScript classes. If C# needs UI, it emits a signal or event that GDScript listens to. Keep the boundary thin.
+
+---
+
+## 2. Project Layout
+```
+/project.godot
+/CLAUDE.md
+/docs/                         GDD.md, ARCHITECTURE.md, ROADMAP.md
+/src/                          C# (namespaces mirror folders: Bulwark.Sim.Swarm, ...)
+  Core/                        Bootstrap, GameClock, ServiceLocator, events
+  Sim/                         Host-authoritative simulation (no rendering code)
+    Swarm/                     EnemySim, SpatialHash, behaviours
+    Flow/                      FlowField, CostField, FlowFieldService
+    Projectiles/               ProjectileSim (player + enemy pools)
+    Combat/                    Damage, FriendlyFireRules, Knockback
+    Td/                        Emplacements, BuildGrid, TeamPoints
+    Squads/                    NPC squad AI + orders
+    Mission/                   Waves, objectives, mission state machine
+  Mech/                        MechController, MechAssembly, FCS, weapons
+  Net/                         Transport abstraction, messages, snapshots, replication
+  Data/                        Resource definitions (PartDef, WeaponDef, EnemyDef, ...)
+  Meta/                        Save, wallet, shop, unlocks
+/scripts/                      GDScript (UI, glue, level scripts)
+/scenes/                       .tscn (by feature: mech/, ui/, levels/, test/)
+/data/                         .tres instances (parts/, weapons/, enemies/, emplacements/, missions/)
+/assets/                       models/, textures/, audio/, shaders/, vat/
+/tests/                        GdUnit4 tests (C# + GDScript), benchmark scenes
+```
+
+---
+
+## 3. Simulation / Presentation Split (critical for netcode)
+Everything gameplay-relevant runs in a **host-authoritative simulation layer** that does not depend on rendering. Presentation reads sim state and draws it.
+
+```
+ Inputs (local player / network clients)
+        │  PlayerInputCommand, BuildRequest, SquadOrder, ...
+        ▼
+ ┌──────────────── SIM (host only) ─────────────────┐
+ │ MechSim · EnemySim · ProjectileSim · FlowField    │
+ │ Combat · TD · Squads · Mission                   │
+ └──────────────────────────────────────────────────┘
+        │  state + events
+        ▼
+ Replication (snapshots/events) ──► Clients' "sim mirror"
+        │
+        ▼
+ PRESENTATION (every peer): MultiMesh, VFX, audio, HUD, cameras
+```
+
+Rules:
+1. **All player intent goes through command objects** (`PlayerInputCommand`, `BuildRequest`, `SellRequest`, `UpgradeRequest`, `SquadPurchaseRequest`, `SquadOrder`, `PingRequest`, `ReviveProgress`, …), even in single player. Single player is "host with zero remote clients" using a **local loopback** transport.
+2. The host **validates** every command: privileges, points, placement legality, and ownership.
+3. Sim code never touches `Node3D` transforms of visual nodes directly. It owns plain data (`struct`s / arrays). Presentation nodes read that data each frame.
+4. The sim emits **events** (`EnemyKilled`, `EmplacementBuilt`, `PlayerDowned`, `WaveStarted`, …) through a typed event bus. Presentation and replication subscribe.
+
+### 3.1 Tick rates
+| System | Rate |
+|---|---|
+| Godot physics (mechs, ragdolls) | 60 Hz |
+| Swarm sim movement + projectiles | 30 Hz fixed, with render interpolation |
+| Enemy decision/aggro scans | Time-sliced: each enemy re-thinks every ~8 sim ticks (staggered) |
+| Flow field recompute | On demand, background thread |
+| Network snapshots | See §8 |
+
+---
+
+## 4. Swarm Simulation (C#)
+
+### 4.1 Data layout
+Struct-of-arrays (SoA) in a pooled `EnemySim`:
+```
+Vector3[] Position; Vector3[] Velocity; float[] Heading;
+int[] TypeId; float[] Hp; byte[] State; int[] TargetId; byte[] SizeClass;
+float[] StateTimer; float[] AnimPhase; ushort[] NetId; BitArray Alive;
+```
+- Fixed capacity (e.g. 4,096) and a free-list for spawn/despawn. **No per-enemy Node allocations.**
+- Per-type static data comes from an `EnemyDef` Resource table indexed by `TypeId`.
+
+### 4.2 Per-tick update (30 Hz)
+1. **Rebuild spatial hash** (uniform grid, e.g. 4 m cells, counting-sort into flat arrays).
+2. **Movement:** desired direction = flow field sample (bilinear) for the enemy's size class, or toward its aggro target. Add **separation** from neighbours in the spatial hash (cap at ~8 neighbours checked). Integrate. Snap Y to the heightfield (`HeightField.Sample(x,z)`). Flyers use their own altitude band.
+3. **Decisions (time-sliced):** for 1/8 of enemies per tick, query the spatial hash plus the small lists of players, squads and emplacements for aggro targets using the type's priority list.
+4. **Attacks:** melee via range checks. Ranged attacks push spawn requests into the `ProjectileSim`.
+5. **Blocker contact:** if the next cell is a blocker cell, switch to `AttackBlocker` state targeting that emplacement.
+6. **Death:** hp ≤ 0 → emit `EnemyKilled(type, pos, killerId)`, award team points, free the slot.
+
+Use `System.Numerics` / `Godot.Vector3` value types. Avoid LINQ and allocations in hot loops. Consider `Parallel.For` over chunks for movement once profiling justifies it.
+
+### 4.3 Rendering
+- One `MultiMeshInstance3D` per (enemy type × LOD level). Instance transforms are written once per frame from interpolated sim state, using `MultiMesh.Buffer` bulk-set (one `float[]` upload), **not** per-instance setters.
+- **Animation: Vertex Animation Textures (VAT).** Bake skeletal clips (walk, attack, die) to textures and play them in the vertex shader. Per-instance `INSTANCE_CUSTOM` carries (clip, phase, hit-flash, tint).
+- LOD: 2–3 mesh LODs swapped by distance, plus frustum culling done per chunk (split each type's MultiMesh into spatial chunks so Godot can cull them).
+- Corpses: a separate MultiMesh with a max count (FIFO fade-out).
+
+### 4.4 Performance budget (mid-range PC, 1080p, 60 FPS)
+| System | Budget per frame |
+|---|---|
+| Swarm sim (2,000 enemies) | ≤ 3 ms avg (amortised 30 Hz) |
+| Projectile sim (10,000) | ≤ 2 ms |
+| Flow field recompute | Off main thread, ≤ 50 ms total latency |
+| Render (enemies) | ≤ 200 draw calls for enemies + projectiles |
+
+**Reference "mid-range PC":** 6-core CPU circa 2020 (e.g. Ryzen 5 3600), GTX 1660 / RX 5600-class GPU, 16 GB RAM. Benchmark scenes (`/tests/bench/`) must report these numbers. They are regression tests for performance.
+
+---
+
+## 5. Flow Fields (C#)
+- Grid over the map XZ bounds, **2 m cells** (shared with the build grid).
+- **Cost field** per size class: base terrain cost (slope, water, mud), impassable statics (baked from level collision with an editor tool), and blockers (breach cost, default ≈ 20 cells / 40 m equivalent, from `EmplacementDef.BreachCost`). Large/Huge classes erode passable space by their radius.
+- **Integration field:** Dijkstra (or a fast-marching/eikonal variant for smoother paths) from FOB goal cells.
+- **Direction field:** per-cell gradient, sampled bilinearly by enemies.
+- **Recompute:** when a blocker changes, run on a worker thread, then double-buffer swap on the main thread. Enemies use the old field until the swap.
+- Expose a debug draw (arrows and cost heatmap) and the Command View route preview.
+
+Flyers do not use the flow field. They steer straight to the FOB with simple local avoidance.
+
+---
+
+## 6. Projectiles (C#)
+- Two SoA pools: `PlayerProjectiles` (higher fidelity, few thousand) and `EnemyProjectiles` (target 10,000).
+- Kinematic only: position, velocity, gravity factor, lifetime, damage, damage type, impulse, ownerId, visualId, optional homing target.
+- **Collision:**
+  - vs **enemies**: swept segment vs spatial hash (sphere per enemy).
+  - vs **mechs/squads/emplacements/FOB**: swept segment vs small lists (capsules/AABBs). Few targets, cheap.
+  - vs **world**: heightfield segment test. Static props via batched `PhysicsDirectSpaceState3D.IntersectRay` **only** for player projectiles. Enemy projectiles test heightfield and a coarse static-obstacle grid (flow-field impassable mask) to stay cheap.
+- **Rendering:** one MultiMesh per projectile visual type, emissive billboard/mesh with a trail done in the shader (stretched by velocity).
+- **Hitscan is not used for enemies.** Player weapons may use fast projectiles (and the laser's pierce) via the same system.
+
+---
+
+## 7. Combat Rules
+A single `DamageResolver` applies GDD §3.6:
+```
+Resolve(DamageEvent e):
+  if attacker is NPC and victim is Player     → damage = 0
+  if attacker is NPC and victim is NPC ally   → damage = 0
+  if attacker is Player and victim is ally    → damage *= 0.25
+  if victim is Emplacement/FOB and attacker is friendly → ignore entirely
+  apply armour by damage type
+  always apply impulse (knockback/knockdown/ragdoll) unless victim is Emplacement/FOB
+```
+All constants come from a `CombatRules` Resource so they can be tuned.
+
+Mech knockdown: accumulate impulse in a decaying window. Above `Stability` → `KnockedDown` state. The mech body is temporarily driven by Jolt (a simplified rigid body or a few joints), then a get-up animation blends back to the controller.
+
+---
+
+## 8. Networking
+
+### 8.1 Transport
+- `INetTransport` abstraction with three implementations:
+  1. `LoopbackTransport`: single player (in-process, zero latency).
+  2. `ENetTransport`: Godot `ENetMultiplayerPeer`, direct IP, dev/LAN.
+  3. `SteamTransport`: GodotSteam (GDExtension) Steam lobbies plus `SteamMultiplayerPeer`. *Spike in M6: confirm C# bindings. If they're awkward, wrap Steam in a thin GDScript autoload and talk to it via signals.*
+- Prefer **custom binary messages** over Godot RPC/MultiplayerSynchronizer for hot data (enemy snapshots, projectile events). Godot RPCs are fine for low-frequency things (lobby, chat, privileges).
+
+### 8.2 Authority model
+| Thing | Authority |
+|---|---|
+| Own mech movement | **Client-predicted**, sent to host at 30 Hz. Host accepts within sanity bounds (co-op: trust-but-clamp). |
+| Own weapon firing | Client sends `FireCommand` (tick, aim, lock targets). Client shows local cosmetic muzzle/projectile immediately. Host spawns the authoritative projectile. |
+| Damage, deaths, points, waves, emplacements, squads, enemies | **Host** |
+| Pings | Host relays |
+
+### 8.3 Replication strategy (bandwidth is the main constraint)
+- **Enemies:** quantised snapshots. Per enemy: `NetId (u16)`, X/Z (u16 each, map-relative), heading (u8), state/anim (u8) ≈ 8 bytes. Y is recomputed from the client's heightfield. Each tick, every client gets a **priority-ordered subset** (near own mech or near camera focus = higher rate) within a **byte budget** (~40–60 KB/s per client *(tune)*). Clients interpolate with ~100 ms delay. Spawn and death are reliable events.
+- **Enemy projectiles:** **only spawn events** are replicated (`origin, velocity, type, spawnTick`). Clients simulate ballistic flight locally. Host decides all hits. Removal is implicit (lifetime) or explicit by event when the host detects an impact.
+- **Player projectiles:** the same spawn-event approach.
+- **Mechs:** state snapshots at 30 Hz (few entities).
+- **Emplacements, squads, points, wave state:** delta-compressed state, reliable when changed.
+
+### 8.4 Join flow
+Lobby (Steam or ENet) → host sends `SessionConfig` (mission, privileges, mech loadouts) → clients load the map → host sends a **full state snapshot** → play. Mid-mission joining is allowed only during intermission.
+
+### 8.5 Testing netcode
+- Run 2–4 instances locally with ENet (`--host` / `--join 127.0.0.1` command-line args).
+- Add a **simulated latency/packet-loss** option to the transport layer for testing.
+
+---
+
+## 9. Data-Driven Content
+All tunables and content live in Godot `Resource` classes (C#, `[GlobalClass]`) saved as `.tres` in `/data/`:
+`LegsDef`, `BodyDef`, `WeaponDef`, `EnemyDef`, `EmplacementDef` (with per-tier stats, footprint, breach cost), `SquadDef`, `WaveDef`, `MissionDef` (map, waves, spawn points, objectives, starting points, payout), `CombatRules`, `EconomyRules`.
+Defs are referenced by **stable string IDs** (e.g. `"weapon.assault_rifle"`) in saves and network messages, never by resource path.
+
+---
+
+## 10. Save System
+- Per-player local save in `user://` (JSON, versioned with a `schemaVersion` field and migrations).
+- Contents: wallet, owned item IDs, secret unlocks, mech presets, mission completion (+difficulty), settings/keybinds.
+- No cloud saves for 1.0 (Steam Cloud may be added later).
+
+---
+
+## 11. Testing & Tooling
+- **GdUnit4** for unit tests (C# and GDScript). Sim code must be testable headless without a scene tree where possible (pure C# classes).
+- **Benchmark scenes** in `/tests/bench/`: spawn N enemies + M projectiles, measure frame times, print a summary, exit. Run headless: `godot --headless --path . res://tests/bench/<scene>.tscn`.
+- **Debug overlays** (toggle with F-keys in debug builds): flow-field arrows, cost heatmap, spatial hash, enemy counts, projectile counts, sim ms, network bytes/s.
+- **Test scenes** per feature in `/scenes/test/` that run standalone (F6 in the editor).
+
+---
+
+## 12. Tech Decision Log
+- 2026-12-10: Swarm and projectiles are SoA data with MultiMesh + VAT rendering, no physics bodies.
+- 2026-12-10: Single player runs through LoopbackTransport using the same host-authoritative command path.
+- 2026-12-10: Enemy projectiles are replicated as spawn events only. Clients simulate the flight.
+- 2026-12-10: 2.5D maps (single heightfield) to keep flow fields and enemy Y cheap.

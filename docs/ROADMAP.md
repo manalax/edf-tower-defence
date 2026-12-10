@@ -1,0 +1,118 @@
+# Roadmap
+
+> Work proceeds **milestone by milestone, feature by feature, in order** unless the owner says otherwise.
+> Each feature has an ID, a short scope and **acceptance criteria (AC)**. A feature is done only when every AC is met and verified.
+> Status markers: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked (add a note).
+> When you finish a feature, tick it, add a one-line note (date, key files) under it, and commit.
+
+Strategy: **single-player vertical slice first**, built on the host-authoritative command architecture (ARCHITECTURE.md §3) so that networking in M6 is mostly transport and replication work, not a rewrite.
+
+---
+
+## M0 — Project Foundation
+- [ ] **F0.1 Project setup.** Godot 4.x .NET project, folder layout per ARCHITECTURE §2, `.gitignore`, git repo, `Bulwark` C# namespace, GdUnit4 installed.
+  - AC: project opens and builds. An empty test runs headless. The pinned Godot version is recorded in CLAUDE.md.
+- [ ] **F0.2 Core services.** `GameClock` (fixed 30 Hz sim tick + interpolation alpha), typed `EventBus`, service registry/bootstrap autoload.
+  - AC: unit tests for the tick accumulator and event dispatch.
+- [ ] **F0.3 Command pipeline + LoopbackTransport.** `INetTransport`, `LoopbackTransport`, command serialisation, host-side command dispatcher with validation hooks.
+  - AC: a test sends a dummy command through loopback and the host handler receives and validates it.
+- [ ] **F0.4 Greybox test map.** Heightfield terrain (about 300×300 m), FOB placeholder, one spawn point, one build zone, a few static obstacles. Debug camera.
+  - AC: loads in under 5 s. `HeightField.Sample(x,z)` matches the rendered terrain within 0.1 m.
+- [ ] **F0.5 Debug overlay framework.** Toggleable overlay (FPS, sim ms, counters) that systems can register into.
+
+## M1 — Mech Feel (single player)
+- [ ] **F1.1 MechController.** CharacterBody3D with inertia, ground movement, turn-rate cap, jump, gravity. Stats come from a temporary hard-coded assembly.
+  - AC: movement feels heavy. Yaw never exceeds the turn-rate cap. Works with keyboard/mouse and gamepad.
+- [ ] **F1.2 Boost & energy.** Hold-boost, quick-boost, air boost lift, energy drain/regen, redline lockout.
+  - AC: energy bar behaviour matches GDD §3.1. Redline recovers at 30%.
+- [ ] **F1.3 Cameras.** Third person (collision-aware) and first person (head-camera point from the body). Toggle between them.
+  - AC: switching is instant. No clipping into terrain in 3P.
+- [ ] **F1.4 Data defs: Legs/Body/Weapon.** Resource classes plus 2 legs (biped, tank), 1 body, 2 weapons as `.tres`. `MechAssembly` computes derived stats (GDD §3.2), including the weight penalty.
+  - AC: unit tests for stat derivation and the over-weight check.
+- [ ] **F1.5 Player projectile system.** SoA `PlayerProjectiles`, MultiMesh rendering, world collision (heightfield + raycast).
+  - AC: the assault rifle fires visible projectiles that impact terrain with a hit VFX.
+- [ ] **F1.6 FCS & lock-on.** Lock box, soft-lock aim correction with lead prediction, lock cycling, multi-lock accumulation for missiles.
+  - AC: a static and a moving dummy target can be soft-locked. The missile gets N locks over time.
+- [ ] **F1.7 Weapons pass 1.** Assault Rifle, Machine Gun, Multi-Missile (homing). Magazine/reload, energy weapons hooked to energy.
+- [ ] **F1.8 HUD v1.** AP, energy, weapons/ammo, lock box, crosshair (GDScript UI).
+
+## M2 — The Swarm
+- [ ] **F2.1 EnemySim core.** SoA data, spawn/despawn pool, spatial hash, 30 Hz update, heightfield snapping. Enemies walk straight toward the FOB (no flow field yet).
+  - AC: benchmark: 2,000 enemies with sim ≤ 3 ms on the reference PC (or a recorded equivalent).
+- [ ] **F2.2 Swarm rendering.** MultiMesh per type, bulk buffer upload, interpolation, chunked culling. Placeholder VAT pipeline (one walk clip).
+  - AC: 2,000 animated enemies at 60 FPS in the benchmark scene.
+- [ ] **F2.3 Flow field.** Cost field (terrain + static obstacles), integration + direction field, one size class, worker-thread recompute + swap, debug draw.
+  - AC: enemies route around obstacles to the FOB. Recompute is off the main thread.
+- [ ] **F2.4 Separation & crowding.** Neighbour separation, no stacking into a single file, enemies flow around each other.
+- [ ] **F2.5 Combat vs enemies.** Player projectiles hit enemies via the spatial hash. `DamageResolver` with armour types. Death events, corpse MultiMesh.
+  - AC: the machine gun mows down a swarm. Kill counter increments.
+- [ ] **F2.6 Enemy aggro & melee (Skitter).** Time-sliced decisions, priority lists, leash/return to the flow field, melee damage to the mech.
+- [ ] **F2.7 Enemy projectiles (Spitter).** `EnemyProjectiles` pool (target 10k), arcing globs, collision vs mechs, readable VFX colours.
+  - AC: benchmark: 10,000 live enemy projectiles with sim ≤ 2 ms. A boost-dodge visibly avoids shots.
+- [ ] **F2.8 Knockback & knockdown.** Impulse accumulation, stability, knockdown tumble + get-up. Applied to the mech.
+- [ ] **F2.9 Downed state (solo).** 0 AP → Downed → mission-fail trigger in solo.
+
+## M3 — Tower Defence Core (single player)
+- [ ] **F3.1 FOB.** FOB HP, damage from enemies reaching it, built-in light turret, defeat condition.
+- [ ] **F3.2 Team points.** Shared pool, points per kill (from `EnemyDef`), starting points, `EconomyRules` resource.
+- [ ] **F3.3 Build grid & placement validation.** Build zones, 2 m grid shared with the flow field, footprints, slope check, occupancy, ghost preview (valid/invalid colour). All via `BuildRequest` commands.
+  - AC: unit tests for placement legality.
+- [ ] **F3.4 Emplacement framework + Autocannon + Barricade.** `EmplacementDef` with tiers, deploy delay, HP, targeting (spatial hash query), sell/upgrade.
+- [ ] **F3.5 Blockers in the flow field.** Emplacement footprints write breach cost. Recompute on change. `AttackBlocker` enemy state.
+  - AC: a short wall funnels enemies. A full seal makes enemies attack the wall. Breaching re-opens the route.
+- [ ] **F3.6 Mid-tier emplacements.** Incinerator, Mortar Pit, Cryo/EMP Field, Mine Cluster.
+
+## M4 — Command View & Squads
+- [ ] **F4.1 Command View camera & overlay.** Top-down camera, pan/zoom/rotate, map overlays (FOB, zones, emplacements + ranges, enemy heatmap/icons, route preview).
+- [ ] **F4.2 Hold mode.** Mech auto-defends while its pilot is in Command View. AP warning. One-button exit.
+- [ ] **F4.3 Build UI in Command View.** Build menu, placement, sell, upgrade, cost display. Uses F3 commands.
+- [ ] **F4.4 Privilege system.** None/Build/Command/Full enforced on the host's command validation (tested locally with fake peers).
+- [ ] **F4.5 NPC squad framework + Rifle Team.** Purchase, deploy at the FOB, ownership, orders (Move, Hold Area, Follow, Guard, Retreat), selection UI, NPC friendly-fire rules.
+- [ ] **F4.6 Drone Wing + Support Mech squads.**
+- [ ] **F4.7 Pings.** Placeable from Command View and in-mech. Shown on HUD/minimap.
+
+## M5 — Mission Flow (vertical slice complete)
+- [ ] **F5.1 Mission state machine.** Briefing → Prep → Wave ↔ Intermission → Victory/Defeat → Debrief. `MissionDef`/`WaveDef` resources.
+- [ ] **F5.2 Spawner.** Spawn points, wave composition over time, player-count scaling hooks, boss/elite telegraphs.
+- [ ] **F5.3 Bonus objectives.** Destroy Forward Hive, Rescue Squad, Data Cache, No-Leak. Reward hooks.
+- [ ] **F5.4 Remaining base roster.** Leaper, Breacher, Drifter (flyer, AA targeting), Lancer Walker, Siege Tripod, Aegis Pylon.
+- [ ] **F5.5 Minimap & HUD v2.** Minimap/radar, wave/timer/points/FOB HP, damage direction, incoming-projectile warning.
+- [ ] **F5.6 Vertical slice mission.** One complete defence mission on the greybox map, playable start to finish in single player.
+  - AC: the owner playtests and signs off. **← Vertical slice gate**
+
+## M6 — Co-op Networking
+- [ ] **F6.1 ENetTransport + dev join args.** `--host`, `--join <ip>`, simulated latency/loss.
+- [ ] **F6.2 Session & lobby (ENet).** Player list, ready-up, host mission select, privilege assignment UI, loadout exchange.
+- [ ] **F6.3 Mech replication.** Client prediction + host sanity clamp, remote mech interpolation, FireCommand flow.
+- [ ] **F6.4 Enemy replication.** Quantised prioritised snapshots within the byte budget, spawn/death events, client interpolation.
+  - AC: 4 local clients, 1,500 enemies, ≤ 60 KB/s per client, no visible teleporting at 100 ms simulated latency.
+- [ ] **F6.5 Projectile replication.** Spawn-event replication and local client simulation for enemy and player projectiles.
+- [ ] **F6.6 TD/squad/mission replication.** Emplacements, points, squads (with ownership transfer), wave state, objectives, full-state snapshot on join.
+- [ ] **F6.7 Revive & co-op fail.** Revive interaction, "all Downed → fail" rule, friendly fire 25% between players.
+- [ ] **F6.8 Disconnect handling.** Client leaves → squads go to the host. Host leaves → session ends cleanly. Intermission join.
+- [ ] **F6.9 SteamTransport.** GodotSteam integration spike, Steam lobbies (invite/friends/public), P2P transport.
+
+## M7 — Meta Progression
+- [ ] **F7.1 Save system.** Versioned JSON per player, migrations.
+- [ ] **F7.2 Payout & repair cost.** Debrief screen with a breakdown.
+- [ ] **F7.3 Shop.** Buy/sell parts, weapons, emplacement licences. Secret-unlock "???" entries.
+- [ ] **F7.4 Garage.** Assembly UI, stat comparison, budget bars, presets, paint, test range.
+- [ ] **F7.5 Campaign map/mission select.** Unlock sequence, difficulty select, host-driven selection in co-op.
+- [ ] **F7.6 Secret unlocks.** Bonus-objective → unlock mapping.
+
+## M8 — Content to 1.0 Scope
+- [ ] **F8.1 Remaining legs (Reverse-Joint, Hover) + bodies (~6 total).**
+- [ ] **F8.2 Remaining weapons.** Shotgun, Laser Rifle, Grenade Launcher, Laser Blade, Artillery Cannon, Radar, Shield Projector.
+- [ ] **F8.3 Remaining emplacements.** Flak/Missile Battery, Repair Station. Tier III for all.
+- [ ] **F8.4 Bosses.** Brood Carrier, Colossus Engine (weak points, destructible parts).
+- [ ] **F8.5 Maps 1–3 (art pass).** Stylised low-poly environments, baked/lit.
+- [ ] **F8.6 Missions 1–8.**
+- [ ] **F8.7 Difficulty levels.** Normal/Hard/Inferno.
+
+## M9 — Polish & Release
+- [ ] **F9.1 Audio pass.** Weapons, mechs, swarm chorus, music.
+- [ ] **F9.2 VFX pass.** Explosions, impacts, enemy death, corpses.
+- [ ] **F9.3 Settings.** Rebinding, graphics options, audio, accessibility (colour-blind palette for projectiles).
+- [ ] **F9.4 Tutorial mission.**
+- [ ] **F9.5 Performance pass.** Hit all ARCHITECTURE §4.4 budgets with 4 players.
+- [ ] **F9.6 Steam release prep.** Achievements (optional), store build pipeline.

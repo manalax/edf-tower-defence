@@ -1,0 +1,438 @@
+# Game Design Document: BULWARK (working title)
+
+> **Status:** Living document. Design decisions here were agreed with the project owner.
+> Do **not** change a design decision without asking the owner. Add questions to §18 (Open Questions) instead.
+> Numbers marked *(tune)* are starting values meant to be balanced in playtesting. Change them freely and note the change in the commit.
+
+---
+
+## 1. Vision
+
+A co-op (1–4 player) third-person mech shooter in which a squad of customisable mechs holds a Forward Operating Base (FOB) against **thousands** of alien enemies at once, many of which shoot back.
+It mixes three things:
+
+1. **EDF-scale horde shooting.** Huge swarms, dense projectile fire, chaotic physics, and comedic knockdowns.
+2. **PS1 Armored Core mech feel.** Heavy, weighty mechs built from parts, with boost/energy management and lock-box auto-aim. The controls are modernised, not literally PS1.
+3. **Tower-defence strategy.** Enemies push toward the FOB. Players build emplacements in build zones, shape enemy routes with barricades, and command NPC squads from a top-down **Command View**.
+
+### 1.1 Design Pillars
+| Pillar | Meaning | Test |
+|---|---|---|
+| **Overwhelming odds** | The screen should regularly fill with enemies and enemy fire. | ≥1,000 live enemies and ≥5,000 live enemy projectiles at 60 FPS on a mid-range PC. |
+| **Weight & mastery** | Mechs feel heavy. Skill shows in energy management, boost-dodging and target selection. | A skilled player takes noticeably less damage by boost-dodging visible projectiles. |
+| **Shoot *and* build** | The shooter loop and the TD loop feed each other. | Kills generate the points that pay for emplacements and squads. Emplacements create kill zones the shooters exploit. |
+| **Co-op chaos, not griefing** | Friendly fire and knockdowns are funny, never run-ruining. | Player friendly fire is reduced to 25%. NPCs can never damage players. |
+
+### 1.2 Non-goals
+- No PvP.
+- No literal PS1 tank controls.
+- No class system (EDF-style). Role comes from mech assembly.
+- No procedural maps for 1.0.
+- No mobile, console or web targets for 1.0 (desktop only: Windows primary, Linux/macOS best-effort).
+- No recreation of EDF or Armored Core content, names, characters, art or music. All factions, enemies, parts and names are original.
+
+---
+
+## 2. Core Loops
+
+### 2.1 Moment-to-moment (seconds)
+Boost to reposition → lock onto targets in the FCS box → fire weapons → watch energy/heat → dodge visible enemy projectiles → collect kill points (automatic) → repeat.
+
+### 2.2 Mission (minutes)
+Prep phase (build and position) → wave → intermission (build/repair/reposition) → … → final wave/boss → payout.
+During waves, the player chooses between defending at the FOB, killing in the field, attempting off-path **bonus objectives**, and building or commanding from Command View (which leaves their mech exposed).
+
+### 2.3 Meta (hours)
+Earn credits → buy parts, weapons and emplacement types in the shop → tune the mech in the Garage → take on harder missions → complete bonus objectives to get **secret unlocks** that the shop doesn't sell.
+
+---
+
+## 3. Player Mech
+
+### 3.1 Assembly (simplified)
+A mech has **2 frame parts** and **3 weapon slots**:
+
+| Slot | Options | Determines |
+|---|---|---|
+| **Legs** | Biped, Reverse-Joint, Tank, Hover | Move speed, turn rate, jump/boost behaviour, load capacity, stability, landing behaviour |
+| **Body** | Light / Medium / Heavy cores (several per class) | AP (hit points), armour (kinetic/energy), energy capacity and regen, FCS (lock box size, lock range, multi-lock count), head-camera position for first person |
+| **Right Arm** | Hand weapons | Primary weapon |
+| **Left Arm** | Hand weapons or melee (blade) | Secondary weapon |
+| **Shoulder** | Missiles, artillery, radar, shield, etc. | Special weapon or utility |
+
+**Budgets:**
+- **Weight ≤ Leg load capacity.** If the mech is over capacity, it cannot launch.
+- **Energy:** the body provides capacity and regen. Boosting and energy weapons drain it. At zero energy the mech is *redlined*: no boost and no energy weapons until energy recovers to 30% *(tune)*.
+
+### 3.2 Derived stats
+`AP`, `Kinetic Armour`, `Energy Armour`, `Total Weight`, `Load Capacity`, `Speed` (ground), `Boost Thrust`, `Turn Rate` (deg/s cap), `Energy Capacity`, `Energy Regen`, `Stability` (knockback resistance), `FCS Lock Box` (screen-space size), `Lock Range`, `Max Locks`.
+Heavier mechs (relative to capacity) are slower to accelerate and turn. Speed and turn rate scale with `1 − 0.5 × (weight / capacity)` *(tune)*.
+
+### 3.3 Leg types
+| Legs | Character |
+|---|---|
+| **Biped** | All-rounder. Medium speed, medium stability, normal boost. |
+| **Reverse-Joint** | High jump. Light. Low stability (easily knocked down). |
+| **Tank** | Very high load capacity and stability. Slow. Can fire heavy shoulder weapons without bracing. Cannot jump, only boost-dash on the ground. |
+| **Hover** | Fast, glides over water and slow terrain, can't stand still precisely (drifts). Low load. |
+
+### 3.4 Controls (modernised Armored Core feel)
+- **Movement:** WASD / left stick. Mechs accelerate and decelerate with inertia.
+- **Aim/turn:** mouse / right stick. Yaw is **capped by the Legs' turn rate**, so you can't flick 180° instantly. The camera can lead the body slightly, and the body catches up at the turn-rate cap. Pitch is free within ±60°.
+- **Boost:** hold to boost (energy drain, higher speed). Tap for a quick-boost dash (energy burst). When airborne, boost gives lift.
+- **Jump:** short hop. Reverse-joint legs jump much higher.
+- **Fire:** RMB/LMB or triggers fire the right/left arm. A dedicated button fires the shoulder weapon.
+- **FCS auto-aim:** a lock box sits in the centre of the screen. Targets inside it within lock range get **soft-locked**: arm weapons auto-correct toward the locked target's predicted position. Lock-on weapons (missiles) accumulate locks over time, up to `Max Locks`. Manual aim still matters for targets outside the box and for weak points.
+- **Lock cycling:** a button cycles the priority target inside the box.
+- **Camera toggle:** cycles Third Person ↔ First Person. A separate button toggles Command View (§5).
+- Full rebinding and gamepad support are required.
+
+### 3.5 Weapons (1.0 starter set)
+Hand weapons use **magazines with infinite reserve** (reload time is the limiter). Some energy weapons draw from mech energy instead of magazines.
+
+| Weapon | Slot | Notes |
+|---|---|---|
+| Assault Rifle | Arm | Reliable mid-range. Starter. |
+| Machine Gun | Arm | High rate of fire, low damage, best vs swarmers. |
+| Shotgun | Arm | Wide spread, close range, high knockback. |
+| Laser Rifle | Arm | Uses energy. High damage, slow. Pierces through small enemies. |
+| Grenade Launcher | Arm | Arcing splash. Friendly-fire risk. |
+| Laser Blade | Left Arm | Melee lunge using energy. Cleaves through swarms. |
+| Multi-Missile | Shoulder | Uses multi-lock. Homing. |
+| Artillery Cannon | Shoulder | Long-range splash. Bipeds/RJ must brace (stop) to fire. Tanks don't. |
+| Radar | Shoulder | Shows enemies on the minimap/HUD at long range and widens lock range. |
+| Shield Projector | Shoulder | A directional energy shield that blocks enemy projectiles while held. |
+
+### 3.6 Damage, knockdown and friendly fire
+- **Damage types:** Kinetic and Energy. Armour reduces each type separately. Explosions count as kinetic and add knockback.
+- **Knockback & knockdown:** every hit carries an impulse. If accumulated impulse exceeds `Stability` within a short window, the mech is **knocked down**: it topples in a physics-driven tumble, cannot act for ~1.5 s *(tune)*, then gets up. NPC infantry **ragdoll**.
+- **Friendly fire:**
+  - Player → player: **25% damage**, full knockback/knockdown.
+  - Player → NPC ally: 25% damage, full knockback/ragdoll.
+  - NPC (squads, emplacements) → player: **0 damage, ever**, but knockback/knockdown still applies.
+  - NPC → NPC ally: 0 damage, knockback/ragdoll still applies.
+  - Emplacements and the FOB never take friendly damage.
+
+### 3.7 Downed & revive (EDF-style)
+- At 0 AP the mech is **Downed**. It cannot act, but the player can still look around and open Command View if privileged.
+- A teammate revives a downed mech by standing within 5 m *(tune)* for 3 s *(tune)* (uninterrupted, but they can shoot). The revived mech returns with 30% AP *(tune)*.
+- Downed mechs **do not bleed out** and **do not respawn**.
+- **If every player is Downed at the same time, the mission fails.** In solo play, going Downed means mission failure.
+- NPC squads cannot revive players. The Repair Station emplacement (§6.4) heals but does not revive.
+
+---
+
+## 4. Camera Views
+
+| View | Description |
+|---|---|
+| **Third Person** (default) | Over-the-shoulder chase camera with collision avoidance. Wide FOV for situational awareness. |
+| **First Person** | The camera sits at the body's head-camera point. HUD frame styled like a diegetic cockpit display. **No modelled cockpit interior.** Same controls as third person. Gives better aim and less visual clutter in swarms. |
+| **Command View** | Top-down RTS view (see §5). |
+
+The player can switch views at any time. The HUD layout is shared between 1P and 3P.
+
+---
+
+## 5. Command View
+
+### 5.1 Access & privileges
+Each player has a **privilege level**, set by the host in the lobby or mid-mission:
+
+| Privilege | Can open Command View | Build/sell/upgrade emplacements | Buy & command NPC squads |
+|---|---|---|---|
+| **None** (default for joiners) | Yes (read-only + pings) | ✗ | ✗ |
+| **Build** | Yes | ✓ | ✗ |
+| **Command** | Yes | ✗ | ✓ |
+| **Full** | Yes | ✓ | ✓ |
+
+The host always has **Full**. Every player can open Command View to see the tactical map and place **pings** (an attention marker plus a short text such as "Help", "Build here", "Attack").
+
+### 5.2 Behaviour while in Command View
+- The game **does not pause** (co-op).
+- The player's mech enters **Hold mode**: it stands still, and its FCS auto-fires arm weapons at enemies inside lock range (no shoulder weapons, no boost). The mech is vulnerable. Using Command View is a risk/reward choice.
+- The HUD shows the player's own AP prominently, and a warning flashes when the mech takes damage. Leaving Command View is one button press.
+
+### 5.3 Camera & UI
+- Orthographic-ish top-down camera (a perspective camera with a narrow FOV is fine). Pan with WASD, edge-scroll or right stick. Zoom with the wheel. It can rotate in 90° steps.
+- Shows the map, FOB, build zones (highlighted), emplacements and their ranges, NPC squads, players, enemy density (a heatmap overlay when zoomed out, individual icons when zoomed in), spawn points, the **current flow-field route preview** (arrows showing where enemies will go), and objective markers.
+- Shared team points are displayed top-centre.
+
+### 5.4 Orders to NPC squads
+Select a squad (click, box-select or hotkey group), then issue:
+- **Move**: go to a point and hold there.
+- **Hold Area**: hold within a radius around a point and engage anything that enters.
+- **Follow**: escort a chosen player mech.
+- **Guard**: defend a chosen emplacement or the FOB.
+- **Retreat**: return to the FOB.
+
+Squads follow their order until given a new one. Squads use the flow-field/nav system (§9) to move, not the enemy flow field.
+
+### 5.5 Squad ownership
+A squad belongs to the player who bought it, and only its owner can order it. The **host can take or transfer ownership** of any squad at any time. When a player disconnects, the host gets their squads.
+
+---
+
+## 6. Tower Defence Layer
+
+### 6.1 FOB
+- Each defence map has one FOB with **FOB HP**. The mission is lost when FOB HP reaches 0.
+- Enemies that reach the FOB damage it, either through melee/ranged attacks or by **detonating** (certain types).
+- The FOB has a small built-in defence (one light turret) so it is never completely undefended. It cannot be upgraded or sold.
+
+### 6.2 Build zones & placement
+- Maps define **build zones** (areas in the level). Emplacements can be placed **anywhere inside a build zone**, snapped to the build grid (**2 m**, matching the flow-field cell size, §9).
+- Each emplacement has a footprint in grid cells (e.g. turret 2×2, barricade 1×4).
+- Rules: no overlap with other emplacements, terrain slope within the limit, and not on a player, squad or enemy (blocked while occupied).
+- **Sealing is allowed.** Barricades can fully block routes. Enemies will then **attack blockers** (§6.5).
+- **Sell:** refunds 50% *(tune)* of total spent (75% during prep phase).
+- **Upgrade:** each emplacement has tiers **I → II → III**, which increase range, damage and HP.
+- Construction is **not** instant. An emplacement takes 3 s *(tune)* to deploy (it drops in from a supply drone), during which it is vulnerable and inactive.
+
+### 6.3 Team points (shared economy)
+- **Every enemy killed generates points** into a single **shared team pool**. Kills by players, emplacements and squads all count. Points arrive automatically with no pickups.
+- Each mission sets **starting points**. Bonus objectives can award lump sums.
+- Points are spent on emplacements, upgrades and NPC squads by players with the right privilege.
+- Points do **not** carry over between missions. Credits (§11) are separate.
+
+### 6.4 Emplacements (1.0 set, ~8)
+| Emplacement | Role | Notes |
+|---|---|---|
+| **Autocannon Turret** | General DPS | Ground targets. Medium range. |
+| **Flak/Missile Battery** | Anti-air + ground | Prioritises flyers. |
+| **Incinerator** | Short-range area DoT | Shreds swarmers. Weak vs armour. |
+| **Mortar Pit** | Long-range splash | Has a minimum range. |
+| **Cryo/EMP Field** | Crowd control | Slows bio enemies. EMP-stuns machines. No damage. |
+| **Barricade** | Blocker (route shaping) | High HP, cheap. Re-routes the flow field. |
+| **Mine Cluster** | Consumable trap | Triggers once, then is spent. Does not block. |
+| **Repair Station** | Support | Slowly heals player mechs, squads and adjacent emplacements in range. Does not revive. |
+
+Emplacements have HP, can be targeted by enemies, and are destroyed at 0 HP. Which types are available in a mission comes from the players' **unlocked emplacement types**: the union of all players' unlocks in co-op.
+
+### 6.5 Routing & blockers (key mechanic)
+- Enemies path toward the FOB with a **flow field** over mainly open terrain (§9).
+- Barricades and emplacement footprints are **blockers** in the flow field.
+- A blocker is not infinitely impassable. Its cells have a **breach cost** equal to roughly a 40 m detour *(tune)*. If the shortest route goes through a blocker, enemies walk up to it and **attack it until it breaks**.
+- In practice: a long wall with a short detour funnels enemies, while fully sealing the FOB makes enemies attack the weakest point.
+- **Flyers ignore blockers and the ground flow field** (they fly direct with light avoidance). Anti-air matters for this reason.
+
+---
+
+## 7. NPC Squads
+
+### 7.1 Types (1.0)
+| Squad | Composition | Role |
+|---|---|---|
+| **Rifle Team** | 6 infantry | Cheap, fragile, ragdolls easily. Good for holding areas. |
+| **Drone Wing** | 4 hover drones | Fast. Weak ground attack. Can chase flyers. |
+| **Support Mech** | 1 AI light mech | Expensive, durable. Fights like a basic player mech. |
+
+### 7.2 Rules
+- Bought with team points from Command View (needs **Command** or **Full**). Squads deploy at the FOB.
+- Members that die are not replaced. When all members are dead, the squad is gone and must be re-bought.
+- NPCs **never damage players**. Their friendly fire on other NPCs does knockback only.
+- Squads fight autonomously within their order (they pick targets in their engagement radius).
+- Squad cap per mission: 6 squads total *(tune)*.
+
+---
+
+## 8. Enemies
+
+### 8.1 Factions (original, working names)
+- **The Swarm**: alien bio-forms. Insectoid/crustacean silhouettes, organic projectiles (acid globs, spines, bio-plasma). Fodder and mid-tier.
+- **The Overseers**: alien war machines that arrive alongside the Swarm. Angular, glowing, energy projectiles. Elites, support units and bosses.
+
+Visual rule: **silhouettes must stay readable at swarm density.** Each type gets a unique silhouette and size class. Enemy projectiles use a palette that players' own projectiles never use (§13).
+
+### 8.2 Behaviour model
+Every enemy has:
+- A **flow-field target**: the FOB. The default is to advance along the flow field.
+- An **aggro radius** and a **target priority list**, e.g. `[Players, Squads, Emplacements, FOB]` or `[FOB]` only.
+- When a valid target enters aggro range, the enemy diverts to attack it. When the target dies or leaves leash range (aggro radius × 1.5), the enemy returns to the flow field.
+- A **size class** (Small, Large, Huge), which picks its flow field (§9.2) and its knockback scaling.
+
+### 8.3 Roster (1.0, ~8 + 2 bosses)
+| Enemy | Faction | Size | Behaviour | Attack |
+|---|---|---|---|---|
+| **Skitter** | Swarm | S | Swarmer. Aggros players/squads. | Melee bite. Huge numbers. |
+| **Spitter** | Swarm | S | Stops to fire from range. | Arcing acid globs (dodgeable). |
+| **Leaper** | Swarm | S | Jumps at mechs and latches on (drains AP until shaken off by boosting). | Pounce |
+| **Breacher** | Swarm | L | **Ignores players.** Priorities: Blockers → FOB. Armoured front. | Heavy melee vs structures |
+| **Drifter** | Swarm | S (flyer) | Flies direct to FOB, ignores the ground flow field. | Bomb-drop / suicide on FOB |
+| **Lancer Walker** | Overseer | L | Mid-range gunline. | Bursts of plasma bolts |
+| **Siege Tripod** | Overseer | L | Long-range artillery. **Priority: Emplacements.** | Slow, telegraphed arcing shells |
+| **Aegis Pylon** | Overseer | L | Slow. Projects a projectile-absorbing shield over nearby swarm units. | None (support) |
+| **BOSS: Brood Carrier** | Swarm | Huge | Walks the route, spawns Skitters/Spitters, has weak points. | Spawns + acid barrages |
+| **BOSS: Colossus Engine** | Overseer | Huge | Slow walker with destructible parts (arm cannons, shield core). | Projectile curtains, sweeping beam |
+
+### 8.4 Enemy projectiles
+- **All enemy shots are real, visible, dodgeable projectiles** (no hitscan). They are fairly slow and brightly coloured.
+- Types: straight (bolts), arcing (globs, shells), slow homing (rare, elites only), beams (bosses only, telegraphed).
+- Boost-dodging and the Shield Projector are the player's answers.
+- Target: **5,000–10,000 live enemy projectiles** at once.
+
+---
+
+## 9. Pathing (design-level; implementation in ARCHITECTURE.md)
+
+### 9.1 Map assumptions
+- Defence maps are **2.5D**: one walkable heightfield, with no walkable overlaps (no bridges over walkable ground). Static props are obstacles.
+- The flow-field grid is 2 m cells across the whole map.
+
+### 9.2 Flow fields
+- One flow field toward the FOB **per size class** (Small, Large, Huge). Large enemies need wider clearance.
+- Cell cost comes from terrain (slope, water, rough ground), static obstacles (impassable), and blockers (**breach cost**, §6.5).
+- Recomputed when emplacements are placed or destroyed (asynchronously; enemies keep using the old field until the new one is ready).
+- Command View can display the route preview.
+
+### 9.3 Spawning
+- Waves spawn at map-defined **spawn points** (hive mounds, drop-ship landing zones) at the map edges.
+- Boss and elite spawns are telegraphed (audio cue plus map marker).
+
+---
+
+## 10. Missions
+
+### 10.1 Defence mission structure
+1. **Briefing**: map preview, wave count, enemy types, bonus objectives.
+2. **Prep phase**: 60 s *(tune)*, or until the host readies up. Build with starting points.
+3. **Wave N**: enemies spawn over time from one or more spawn points.
+4. **Intermission**: 20 s *(tune)* to build, repair and revive. Downed players are **auto-revived** at the end of an intermission *(tune; confirm with owner)*.
+5. Repeat. The **final wave** may include a boss.
+6. **Victory** when the final wave is cleared. **Defeat** when FOB HP reaches 0 or all players are Downed at once.
+7. **Debrief**: payout breakdown.
+
+### 10.2 Bonus objectives (off-path)
+Optional objectives placed away from the FOB, which tempt players to leave the defence:
+- **Destroy Forward Hive**: a hive mound off the route. Killing it removes one spawn point for the rest of the mission.
+- **Rescue Stranded Squad**: escort an NPC squad back. It becomes a free squad.
+- **Recover Data Cache**: reach it and hold out for N seconds. Grants a **secret unlock** on mission success.
+- **No-Leak**: no enemy reaches the FOB for the whole mission.
+Each mission has 1–3 bonus objectives. Completing specific ones (on success) grants **secret unlocks**: parts, weapons or emplacement types not sold in the shop.
+
+### 10.3 Player-count & difficulty scaling
+- Enemy count and HP scale with the number of players (e.g. ×1.0 / ×1.5 / ×1.9 / ×2.2 *(tune)*).
+- Difficulty levels: Normal, Hard, Inferno *(tune)*. They scale enemy HP, damage, projectile speed and payout. Some secret unlocks need Hard or above.
+
+---
+
+## 11. Meta Progression
+
+### 11.1 Credits & shop
+- Each player has their **own credit wallet and inventory** (saved locally per player).
+- Mission payout = base reward × difficulty multiplier + bonus objective rewards − **repair cost** (proportional to AP lost across the mission; deducted from each player individually).
+- A failed mission pays a reduced amount (e.g. 25% of base *(tune)*, minus repair cost, minimum 0).
+- The **shop** sells legs, bodies, weapons and **emplacement licences** (unlocking an emplacement type for use in missions).
+- Parts sell back for 50% *(tune)*.
+
+### 11.2 Secret unlocks
+Granted by completing particular bonus objectives (§10.2). Secret items are shown in the shop as "???" silhouettes, with a hint.
+
+### 11.3 Campaign progression
+- Missions unlock in sequence.
+- In co-op, the **host picks a mission from the host's unlocked list**. Every participant gets completion credit and payout.
+- A player joining a mission they haven't unlocked yet still gets credit for completing it.
+
+### 11.4 Garage
+- Assemble the mech: pick legs and body, and assign the 3 weapon slots. The stat panel shows derived stats, and weight/energy budget bars that turn red when over budget.
+- Test area (a small range with dummy targets).
+- Paint/colour scheme (per-part primary/secondary/accent colours).
+- Save up to 4 presets *(tune)*.
+
+---
+
+## 12. Multiplayer (design-level)
+- 1–4 players, co-op only. **Steam lobbies** (friends/invite/public list). Direct IP in dev builds.
+- **Host-authoritative.** The host runs the simulation.
+- Players can join between missions at any time. Joining mid-mission is allowed during **intermission** only; they start at the FOB.
+- When the host leaves, the session ends (no host migration for 1.0).
+- When a client disconnects, the host takes their squads. Their mech is removed.
+- Lobby: player list, mech preview, **privilege assignment** (§5.1), ready-up, mission select (host).
+
+---
+
+## 13. Art & Audio Direction
+- **Stylised modern low-poly:** flat or lightly textured shading, strong silhouettes, modern lighting (SDFGI or baked lightmaps plus a directional sun), plenty of particle effects for explosions.
+- **Readability rules (strict):**
+  - Player projectiles: cool colours (cyan/white/blue).
+  - Enemy projectiles: warm or toxic colours (orange/magenta/acid-green), emissive, larger than they physically need to be.
+  - NPC ally projectiles: friendly green/teal.
+  - Enemies: muted bodies with an emissive "weak point" or eye glow per faction.
+- Mechs are chunky and industrial, and parts are visually distinct by silhouette.
+- Corpses linger for a while (EDF-style piles) and fade out after a budgeted count.
+- Audio: heavy servo/stomp foley, boost roar, distinct per-weapon sounds, enemy swarm "chorus" built from instanced/aggregated sound (not per-enemy voices).
+
+---
+
+## 14. HUD
+- **Centre:** FCS lock box, lock markers, multi-lock counter, crosshair.
+- **Top-left:** AP bar, energy bar (with redline), knockdown/stability meter.
+- **Bottom-right:** weapon slots (ammo/magazine/reload, energy cost).
+- **Top-right:** minimap with radar range. Shows enemies, allies, pings, FOB.
+- **Top-centre:** wave counter, timer, team points, FOB HP.
+- Ally markers: player names with AP bars. Downed allies get a revive marker.
+- Damage direction indicators. An incoming-projectile warning when a large projectile is about to hit.
+
+---
+
+## 15. Content Scope for 1.0
+| Category | Target count |
+|---|---|
+| Defence maps | 3 |
+| Missions | ~8 (several per map, varying spawn points, waves and objectives) |
+| Enemy types | ~8 + 2 bosses |
+| Legs | 4 types × 2–3 variants |
+| Bodies | ~6 |
+| Weapons | ~10 (table §3.5) plus a few variants |
+| Emplacements | 8 (table §6.4), 3 tiers each |
+| Squad types | 3 |
+
+---
+
+## 16. Glossary
+| Term | Meaning |
+|---|---|
+| **AP** | Armour Points (mech HP). |
+| **FCS** | Fire Control System: lock box, lock range, lock count. |
+| **FOB** | Forward Operating Base. Defend it. |
+| **Redline** | Energy depleted. Boost and energy weapons are locked out until energy recovers. |
+| **Blocker** | Anything that occupies flow-field cells with a breach cost. |
+| **Breach cost** | The flow-field cost of a blocker cell. Enemies choose to attack the blocker if going through it is cheaper than the detour. |
+| **Size class** | Small/Large/Huge. Picks the flow field and knockback scaling. |
+| **Hold mode** | Mech auto-defence state while its pilot is in Command View. |
+| **Privilege** | None/Build/Command/Full. Gates Command View actions. |
+
+---
+
+## 17. Decision Log
+Agreed with the owner during the design interview (2026-12-10):
+- Modernised AC controls (turn-rate cap, inertia, boost/energy, FCS soft-lock), not literal PS1 tank controls.
+- Steam P2P, host-authoritative listen server. ENet direct IP for development.
+- Target 1,000–2,000 live enemies on a mid-range PC. 5,000–10,000 live enemy projectiles.
+- Stylised modern low-poly art.
+- Host mech goes into auto-defending Hold mode in Command View. The game never pauses.
+- Command View orders go to AI NPC squads, which are bought with team points.
+- Free grid-snapped placement inside build zones.
+- Kill points go into a shared team pool automatically.
+- Enemies: Swarm (bio) and Overseers (machines). Original designs.
+- Simplified mech assembly: Legs + Body + R-Arm + L-Arm + Shoulder.
+- Credits + shop, plus secret unlocks from bonus objectives.
+- Friendly fire: player→ally 25% damage. NPC→player 0 damage. Knockback/ragdoll always applies.
+- Waves plus optional off-path bonus objectives.
+- Flow-field pathing over open terrain with aggro diversion. Blockers re-route enemies, but enemies attack them if the detour is too long (breach cost).
+- Godot 4.x .NET. C# for hot paths, GDScript for UI/glue.
+- Single-player vertical slice first, architected for host-authoritative netcode from day one.
+- Privileges: None/Build/Command/Full. Joiners default to None. The host is always Full.
+- First person = head-camera with HUD frame, no modelled cockpit.
+- EDF-style death: Downed until revived. Fail if everyone is Downed at once.
+- A squad is owned by its buyer. The host can reassign.
+- All enemy projectiles are visible and dodgeable.
+- 1.0 scope: ~8 missions, 3 maps.
+
+---
+
+## 18. Open Questions
+Add questions here instead of deciding them silently. Remove them once the owner answers (and add the answer to §17).
+- Should downed players auto-revive at the end of an intermission? (Provisionally yes, §10.1.)
+- Should emplacement licences be per player, or should the session use the union of all players' unlocks? (Provisionally union, §6.4.)
+- Final game title.
