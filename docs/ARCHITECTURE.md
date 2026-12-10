@@ -48,6 +48,7 @@ Cross-language calls: GDScript calls C# through nodes, signals and exported meth
 /data/                         .tres instances (parts/, weapons/, enemies/, emplacements/, missions/)
 /assets/                       models/, textures/, audio/, shaders/, vat/
 /tests/                        GdUnit4 tests (C# + GDScript), benchmark scenes
+/addons/                       Third-party Godot plugins (gdUnit4, Terrain3D). Not our code.
 ```
 
 ---
@@ -229,3 +230,7 @@ Defs are referenced by **stable string IDs** (e.g. `"weapon.assault_rifle"`) in 
 - 2026-12-10: Single player runs through LoopbackTransport using the same host-authoritative command path.
 - 2026-12-10: Enemy projectiles are replicated as spawn events only. Clients simulate the flight.
 - 2026-12-10: 2.5D maps (single heightfield) to keep flow fields and enemy Y cheap.
+- 2026-12-10: Pinned Godot 4.7.2 .NET. C# targets net9.0 (the dev machine has no .NET 8 runtime; Godot 4.7 supports net9.0).
+- 2026-12-10: GdUnit4 C# tests live in the game assembly (`/tests`, `Bulwark.Tests.*` namespaces) and run via `dotnet test` + the GdUnit4 test adapter. `ExportRelease` excludes `tests/**`, the test packages and the addon's C# file. Uses prerelease `gdUnit4.api` 5.1.0-rc7 because it is the first line that supports Godot 4.7.
+- 2026-12-10: Greybox terrain is authored/rendered with the Terrain3D plugin; the sim never reads Terrain3D. An editor tool bakes heights to a `HeightFieldData` resource under `/data/maps/` that `HeightField` loads (implemented in F0.4).
+- 2026-12-10: `LoopbackTransport` always serialises commands to bytes and back, so single player exercises the same serialisation path as networking (implemented in F0.3).

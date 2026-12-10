@@ -26,7 +26,9 @@ Co-op (1–4 player) third-person mech horde shooter with a tower-defence layer,
 - All names, art and content are original. Do not copy EDF or Armored Core names, characters, art or audio.
 
 ## Environment
-- Godot version: _TBD. Pin it in F0.1 (latest stable 4.x .NET)._
-- Run tests headless: _TBD. Fill in during F0.1 (GdUnit4 CLI command)._
+- Godot version: **4.7.2 stable .NET** (`4.7.2.stable.mono.official.ed1daf0bf`). Do not upgrade without asking. On the dev Mac: `/Applications/Godot_4.7.2_mono.app/Contents/MacOS/Godot` (not on PATH; `godot` below means this binary).
+- .NET: C# targets **net9.0** (`Godot.NET.Sdk/4.7.2`). Build: `dotnet build Bulwark.sln`.
+- Testing: GdUnit4 C# (`gdUnit4.api` 5.1.0-rc7, `gdUnit4.test.adapter` 3.2.0) + GdUnit4 editor addon v6.2.3 in `addons/gdUnit4`. Tests live in `/tests` inside `Bulwark.csproj` and are excluded from `ExportRelease` builds. Pure C# tests need no Godot; mark tests that need the engine `[RequireGodotRuntime]`.
+- Run tests headless: `GODOT_BIN=/Applications/Godot_4.7.2_mono.app/Contents/MacOS/Godot dotnet test Bulwark.sln --settings .runsettings`
 - Run a benchmark: `godot --headless --path . res://tests/bench/<scene>.tscn`
 - Multi-instance netcode testing (from M6): `--host` / `--join 127.0.0.1`
