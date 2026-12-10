@@ -18,6 +18,7 @@ config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 [autoload]
 
 Bootstrap="*res://src/Core/Bootstrap.cs"
+DebugOverlay="*res://scripts/debug/debug_overlay.gd"
 
 [dotnet]
 

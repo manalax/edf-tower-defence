@@ -22,7 +22,8 @@ Strategy: **single-player vertical slice first**, built on the host-authoritativ
 - [x] **F0.4 Greybox test map.** Heightfield terrain (about 300×300 m), FOB placeholder, one spawn point, one build zone, a few static obstacles. Debug camera.
   - AC: loads in under 5 s. `HeightField.Sample(x,z)` matches the rendered terrain within 0.1 m.
   - Done 2026-12-10: Terrain3D 1.1.0, `scenes/levels/greybox/`, `scripts/tools/{generate_greybox,bake_heightfield}.gd`, `src/Sim/World/HeightField.cs`, `src/Data/HeightFieldData.cs`, `data/maps/greybox/heightfield.res`, `scripts/debug/debug_camera.gd`. Tests: `tests/Levels/GreyboxMapTest.cs` (max error 4.2 mm vs collision; load ≈0.5 s), bench `tests/bench/greybox_load.tscn` (cold windowed launch 3.3 s incl. engine boot).
-- [ ] **F0.5 Debug overlay framework.** Toggleable overlay (FPS, sim ms, counters) that systems can register into.
+- [x] **F0.5 Debug overlay framework.** Toggleable overlay (FPS, sim ms, counters) that systems can register into.
+  - Done 2026-12-10: `src/Core/{DebugStats,RollingStat}.cs`, sim timing in `GameClock`, built-in Sim/Commands/Net stats in `Bootstrap`, `scripts/debug/debug_overlay.gd` (autoload `DebugOverlay`, F3, debug builds only). Tests: `DebugStatsTest`, `RollingStatTest`, `DebugOverlayTest` (F3 toggle + registered stats shown).
 
 ## M1 — Mech Feel (single player)
 - [ ] **F1.1 MechController.** CharacterBody3D with inertia, ground movement, turn-rate cap, jump, gravity. Stats come from a temporary hard-coded assembly.

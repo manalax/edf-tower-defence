@@ -11,19 +11,27 @@ using Godot;
 /// </summary>
 public partial class Bootstrap : Node
 {
+    /// <summary>Frames averaged for the sim-time stats (one second at 60 FPS).</summary>
+    private const int SimTimeWindow = 60;
+
     /// <summary>Global service registry. Valid after the autoload has entered the tree.</summary>
     public static ServiceLocator Services { get; private set; } = new();
 
     public GameClock Clock { get; private set; } = null!;
     public EventBus Events { get; private set; } = null!;
+    public DebugStats Debug { get; private set; } = null!;
+
+    private readonly RollingStat _simMs = new(SimTimeWindow);
 
     public override void _EnterTree()
     {
         Services = new ServiceLocator();
         Clock = new GameClock();
         Events = new EventBus();
+        Debug = new DebugStats();
         Services.Register(Clock);
         Services.Register(Events);
+        Services.Register(Debug);
 
         // Single player = host with zero remote clients over a loopback transport (ARCHITECTURE §3).
         // M6 swaps the transport for ENet/Steam; everything else stays the same.
@@ -36,14 +44,55 @@ public partial class Bootstrap : Node
         Services.Register(new CommandSender(transport, registry));
         Clock.Register(new CommandPump(transport, dispatcher), CommandPump.TickOrder);
 
+        RegisterCoreStats(transport, dispatcher);
+
         // Run before every other node's _Process so presentation reads this frame's sim state and Alpha.
         // Default (pausable) process mode: pausing the SceneTree also pauses the sim.
         ProcessPriority = int.MinValue;
     }
 
-    public override void _Process(double delta) => Clock.Advance(delta);
+    public override void _Process(double delta)
+    {
+        Clock.Advance(delta);
+        _simMs.Add(Clock.LastAdvanceMs);
+    }
 
-    // GDScript-facing accessors (UI/debug glue reads these through the autoload).
+    private void RegisterCoreStats(INetTransport transport, CommandDispatcher dispatcher)
+    {
+        Debug.AddProvider("Sim", "tick", () => Clock.Tick);
+        Debug.AddProvider("Sim", "ticks this frame", () => Clock.LastAdvanceTicks);
+        Debug.AddProvider("Sim", "ms/frame avg", () => _simMs.Average, "0.000");
+        Debug.AddProvider("Sim", "ms/frame max", () => _simMs.Max, "0.000");
+        Debug.AddProvider("Sim", "dropped s", () => Clock.DroppedTime, "0.00");
+        Debug.AddProvider("Commands", "accepted", () => dispatcher.AcceptedCount);
+        Debug.AddProvider("Commands", "rejected", () => dispatcher.RejectedCount);
+        if (transport is LoopbackTransport loopback)
+        {
+            Debug.AddProvider("Net", "packets sent", () => loopback.PacketsSent);
+            Debug.AddProvider("Net", "bytes sent", () => loopback.BytesSent, "N0");
+        }
+    }
+
+    // ---- GDScript-facing accessors (UI/debug glue reads these through the autoload) ----
+
     public long GetSimTick() => Clock.Tick;
+
     public float GetSimAlpha() => Clock.Alpha;
+
+    /// <summary>Changes whenever debug stats are added or removed.</summary>
+    public int GetDebugStatsVersion() => Debug.Version;
+
+    /// <summary>Refreshes provider stats and returns rows of <c>[category, name, formattedValue]</c>. Debug-rate only.</summary>
+    public Godot.Collections.Array GetDebugRows()
+    {
+        Debug.Refresh();
+        var rows = new Godot.Collections.Array();
+        foreach (var stat in Debug.Stats)
+            rows.Add(new Godot.Collections.Array { stat.Category, stat.Name, stat.FormattedValue });
+        return rows;
+    }
+
+    /// <summary>Lets GDScript systems (UI, VFX glue) publish a value to the overlay.</summary>
+    public void SetDebugValue(string category, string name, double value) =>
+        Debug.GetOrAdd(category, name, "0.###").Value = value;
 }

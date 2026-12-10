@@ -2,6 +2,7 @@ namespace Bulwark.Core;
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 
 /// <summary>A system stepped once per fixed simulation tick.</summary>
 public interface ISimTickable
@@ -60,6 +61,12 @@ public sealed class GameClock
 
     public bool Paused { get; set; }
 
+    /// <summary>Wall-clock milliseconds spent running ticks during the last <see cref="Advance"/> (debug stat).</summary>
+    public double LastAdvanceMs { get; private set; }
+
+    /// <summary>Ticks run by the last <see cref="Advance"/>.</summary>
+    public int LastAdvanceTicks { get; private set; }
+
     /// <summary>Debug time scale (1 = real time). Must be ≥ 0.</summary>
     public float TimeScale
     {
@@ -100,7 +107,12 @@ public sealed class GameClock
     public int Advance(double frameDelta)
     {
         if (frameDelta < 0 || double.IsNaN(frameDelta)) throw new ArgumentOutOfRangeException(nameof(frameDelta));
-        if (Paused) return 0;
+        if (Paused)
+        {
+            LastAdvanceMs = 0;
+            LastAdvanceTicks = 0;
+            return 0;
+        }
 
         _accumulator += frameDelta * _timeScale;
 
@@ -113,6 +125,7 @@ public sealed class GameClock
             _accumulator -= excess;
         }
 
+        long start = Stopwatch.GetTimestamp();
         int steps = 0;
         float dt = (float)TickDelta;
         while (_accumulator + Epsilon >= TickDelta && steps < MaxTicksPerFrame)
@@ -127,6 +140,8 @@ public sealed class GameClock
 
         if (_accumulator < 0) _accumulator = 0;
         if (_accumulator >= TickDelta) _accumulator = TickDelta - Epsilon; // only reachable via rounding
+        LastAdvanceMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        LastAdvanceTicks = steps;
         return steps;
     }
 
