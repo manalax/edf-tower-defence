@@ -18,6 +18,11 @@ public struct WeaponFireInput
 
     public Vector3 RightMuzzle;
     public Vector3 LeftMuzzle;
+
+    /// <summary>FCS soft-lock: when set, arm weapons lead this target instead of using <see cref="AimPoint"/>.</summary>
+    public bool HasLockTarget;
+    public Vector3 LockTargetPosition;
+    public Vector3 LockTargetVelocity;
 }
 
 /// <summary>
@@ -69,7 +74,10 @@ public sealed class MechWeapons
         }
 
         float interval = 60f / weapon.RoundsPerMinute;
-        var dir = AimDirection(muzzle, input.AimPoint, input.AimForward);
+        var aimPoint = input.HasLockTarget
+            ? MechFcs.InterceptPoint(muzzle, input.LockTargetPosition, input.LockTargetVelocity, weapon.ProjectileSpeed)
+            : input.AimPoint;
+        var dir = AimDirection(muzzle, aimPoint, input.AimForward);
         var spawn = new ProjectileSpawn
         {
             Position = muzzle,

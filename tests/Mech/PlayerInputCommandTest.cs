@@ -131,6 +131,18 @@ public class PlayerInputCommandTest
     }
 
     [TestCase]
+    public void CycleLockBitReachesTheIntent()
+    {
+        var rig = new Rig();
+        var mech = new FakeMech();
+        rig.Mechs.Register(PeerIds.Host, mech);
+        rig.Sender.Send(new PlayerInputCommand { Buttons = MechButtons.CycleLock });
+        rig.Tick();
+        AssertThat(mech.Received.Count).IsEqual(1);
+        AssertThat(mech.Received[0].CycleLock).IsTrue();
+    }
+
+    [TestCase]
     public void BadAimPointsAreRejected()
     {
         var rig = new Rig();

@@ -120,5 +120,33 @@ public class MechWeaponsTest
         var (leftOnlyHeld, _) = Hold(new MechWeapons(Rifle, null), ticks: 10, right: false, left: true);
         AssertThat(leftOnlyHeld.Count).IsEqual(0);
     }
+    [TestCase]
+    public void SoftLockLeadsAMovingTargetSoTheShotHits()
+    {
+        var w = new MechWeapons(Rifle, null);
+        var pool = new ProjectilePool(16);
+        var targetPos = new Vector3(-20, 0, -150);
+        var targetVel = new Vector3(15, 0, 0);
+        var input = Input(true);
+        input.HasLockTarget = true;
+        input.LockTargetPosition = targetPos;
+        input.LockTargetVelocity = targetVel;
+        w.Step(input, Dt, pool, 1);
+        int s = pool.ActiveSlot(0);
+
+        // Fly the round and the target forward together; they must meet (within a round's 0.2 m radius-ish).
+        var shot = pool.Position[s];
+        var vel = pool.Velocity[s];
+        float closest = float.MaxValue;
+        for (float t = 0; t < 1f; t += 0.0005f)
+            closest = MathF.Min(closest, (shot + vel * t).DistanceTo(targetPos + targetVel * t));
+        AssertThat(closest).IsLess(0.2f);
+
+        // Without a lock the same shot goes to the crosshair and misses the moving target.
+        var pool2 = new ProjectilePool(16);
+        new MechWeapons(Rifle, null).Step(Input(true), Dt, pool2, 1);
+        var v2 = pool2.Velocity[pool2.ActiveSlot(0)];
+        AssertThat(v2.Normalized().DistanceTo((new Vector3(0, 0, -100) - new Vector3(1, 0, 0)).Normalized())).IsLess(1e-4f);
+    }
 #pragma warning restore GdUnit0501
 }

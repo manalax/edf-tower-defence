@@ -25,6 +25,9 @@ public enum MechButtons : byte
 
     /// <summary>Left-arm trigger held (state).</summary>
     FireLeft = 1 << 4,
+
+    /// <summary>Lock-cycle was pressed at least once since the previous command (FCS, F1.6).</summary>
+    CycleLock = 1 << 5,
 }
 
 /// <summary>

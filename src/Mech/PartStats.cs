@@ -121,6 +121,9 @@ public readonly record struct WeaponStats
 
     /// <summary>Which projectile visual the renderer uses (0 = player tracer).</summary>
     public byte VisualId { get; init; }
+
+    /// <summary>Seconds per multi-lock for lock-on weapons (FCS, F1.6).</summary>
+    public float LockTimePerLock { get; init; }
 }
 
 /// <summary>Global mech tunables shared by every assembly (from <c>data/rules/mech_rules.tres</c>).</summary>

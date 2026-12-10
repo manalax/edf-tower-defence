@@ -5,6 +5,8 @@ using Bulwark.Core;
 using Bulwark.Data;
 using Bulwark.Net;
 using Bulwark.Sim.Projectiles;
+using Bulwark.Sim.Targets;
+using Bulwark.Sim.World;
 using Godot;
 
 /// <summary>
@@ -67,6 +69,16 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
 
     private readonly List<string> _launchProblems = new();
     private MechWeapons? _weapons;
+    private MechFcs? _fcs;
+    private TargetRegistry? _targets;
+    private SimWorld? _world;
+    private bool _cycleLockRequested;
+    private DebugStat? _primaryStat;
+    private DebugStat? _locksStat;
+    private DebugStat? _inBoxStat;
+
+    /// <summary>Fire control (lock box, soft-lock, multi-lock); null until the loadout is assembled.</summary>
+    public MechFcs? Fcs => _fcs;
 
     public Vector3 WorldPosition => GlobalPosition;
 
@@ -113,6 +125,8 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
 
         if (Bootstrap.Services.TryGet(out _registry))
             _registry.Register(PeerId, this);
+        Bootstrap.Services.TryGet(out _targets);
+        Bootstrap.Services.TryGet(out _world);
         if (Bootstrap.Services.TryGet<DebugStats>(out var stats))
         {
             string category = $"Mech p{PeerId}";
@@ -125,6 +139,9 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
             _boostingStat = stats.GetOrAdd(category, "boosting");
             _loadStat = stats.GetOrAdd(category, "load %", "0");
             _weightFactorStat = stats.GetOrAdd(category, "weight factor", "0.00");
+            _primaryStat = stats.GetOrAdd(category, "lock primary");
+            _locksStat = stats.GetOrAdd(category, "missile locks");
+            _inBoxStat = stats.GetOrAdd(category, "in lock box");
             if (Assembly is not null)
             {
                 _loadStat.Value = Assembly.LoadRatio * 100f;
@@ -145,6 +162,7 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
         _intent = intent;
         _jumpRequested |= intent.Jump;
         _quickBoostRequested |= intent.QuickBoost;
+        _cycleLockRequested |= intent.CycleLock;
     }
 
     public override void _PhysicsProcess(double delta)
@@ -197,6 +215,7 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
         Stats = Assembly.Movement;
         EnergyStats = Assembly.Energy;
         _weapons = new MechWeapons(Assembly.RightArm, Assembly.LeftArm);
+        _fcs = new MechFcs(Assembly.Body.LockBoxSize, Assembly.Body.LockRange, Assembly.Body.MaxLocks, Assembly.Shoulder);
         if (HeadCamera is { } head) head.Position = Assembly.Body.HeadCameraOffset;
     }
 
@@ -205,6 +224,30 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
     {
         if (_weapons is null || !Launched) return;
         var basis = Basis.FromEuler(new Vector3(0f, _state.BodyYaw, 0f));
+
+        // FCS first, so this tick's shots use this tick's lock.
+        bool hasLock = false;
+        LockCandidate lockTarget = default;
+        if (_fcs is not null && _targets is not null)
+        {
+            var fcsInput = new FcsInput
+            {
+                Head = GlobalPosition + basis * (Assembly?.Body.HeadCameraOffset ?? new Vector3(0f, 3.6f, 0f)),
+                AimYaw = _intent.AimYaw,
+                AimPitch = _intent.AimPitch,
+                CycleLock = _cycleLockRequested,
+            };
+            _cycleLockRequested = false;
+            _fcs.Step(fcsInput, _targets, _world, dt);
+            hasLock = _fcs.TryGetPrimary(_targets, out lockTarget);
+            if (_primaryStat is not null)
+            {
+                _primaryStat.Value = _fcs.PrimaryId;
+                _locksStat!.Value = _fcs.TotalLocks;
+                _inBoxStat!.Value = _fcs.CandidateCount;
+            }
+        }
+
         var right = RightArmMuzzleOffset;
         var left = new Vector3(-right.X, right.Y, right.Z);
         var input = new WeaponFireInput
@@ -215,6 +258,9 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
             AimForward = Basis.FromEuler(new Vector3(_intent.AimPitch, _intent.AimYaw, 0f)) * Vector3.Forward,
             RightMuzzle = GlobalPosition + basis * right,
             LeftMuzzle = GlobalPosition + basis * left,
+            HasLockTarget = hasLock,
+            LockTargetPosition = lockTarget.Position,
+            LockTargetVelocity = lockTarget.Velocity,
         };
         _weapons.Step(input, dt, pool, PeerId);
     }
@@ -246,6 +292,19 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
     public float GetTurnRateDegrees() => Mathf.RadToDeg(Stats.TurnRate);
 
     public bool CanJump() => Stats.JumpVelocity > 0f;
+
+    // FCS state for GDScript HUD (F1.8).
+
+    public int GetPrimaryTargetId() => _fcs?.PrimaryId ?? -1;
+
+    public int GetLockCount() => _fcs?.TotalLocks ?? 0;
+
+    public int GetLocksOn(int targetId) => _fcs?.LocksOn(targetId) ?? 0;
+
+    public int GetMaxLocks() => _fcs?.MaxLocks ?? 0;
+
+    /// <summary>Lock box half-angle, radians (box drawn on screen in F1.8).</summary>
+    public float GetLockBoxHalfAngle() => _fcs?.HalfAngle ?? 0f;
 
     /// <summary>Teleports the mech (spawning, tests). Clears velocity.</summary>
     public void Place(Vector3 position, float yaw)

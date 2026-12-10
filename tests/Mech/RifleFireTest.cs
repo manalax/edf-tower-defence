@@ -27,6 +27,7 @@ public class RifleFireTest
         _runner = runner;
         var (root, mech) = Find(runner);
         root.GetNode("LocalMechInput").Free();
+        root.GetNode("TrainingRange").Free(); // no lock targets: these tests check the crosshair (non-soft-lock) path
         await PhysicsFrames(root, 2);
         return (root, mech);
     }

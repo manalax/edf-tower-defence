@@ -25,6 +25,7 @@ var ACTIONS := {
 	# GDD §3.4: RMB/LMB (or triggers) fire the right/left arm.
 	"fire_right": [[], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]], [MOUSE_BUTTON_RIGHT]],
 	"fire_left": [[], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]], [MOUSE_BUTTON_LEFT]],
+	"lock_cycle": [[KEY_TAB], [JOY_BUTTON_RIGHT_STICK], []],
 }
 
 

@@ -32,6 +32,9 @@ public struct MechIntent
 
     /// <summary>World point under the pilot's crosshair.</summary>
     public Vector3 AimPoint;
+
+    /// <summary>Lock-cycle pressed (edge, consumed once).</summary>
+    public bool CycleLock;
 }
 
 /// <summary>Dynamic movement state owned by the host's mech.</summary>

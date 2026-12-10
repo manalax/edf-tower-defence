@@ -133,6 +133,26 @@ public class LocalMechInputTest
     }
 
     [TestCase]
+    public async Task TabAndR3CycleLockOnce()
+    {
+        var runner = ISceneRunner.Load(SandboxScene, autoFree: true);
+        var (root, _) = Find(runner);
+        var input = TakeOver(root);
+        await PhysicsFrames(root, 2);
+
+        runner.SimulateKeyPressed(Key.Tab);
+        await runner.AwaitInputProcessed();
+        AssertThat(input.SampleCommand(1).Buttons).IsEqual(MechButtons.CycleLock);
+        AssertThat(input.SampleCommand(2).Buttons).IsEqual(MechButtons.None);
+
+        var viewport = root.GetViewport();
+        viewport.PushInput(new InputEventJoypadButton { ButtonIndex = JoyButton.RightStick, Pressed = true, Device = 0 });
+        viewport.PushInput(new InputEventJoypadButton { ButtonIndex = JoyButton.RightStick, Pressed = false, Device = 0 });
+        await runner.AwaitInputProcessed();
+        AssertThat(input.SampleCommand(3).Buttons).IsEqual(MechButtons.CycleLock);
+    }
+
+    [TestCase]
     public async Task TheClickThatCapturesTheMouseDoesNotFire()
     {
         var runner = ISceneRunner.Load(SandboxScene, autoFree: true);

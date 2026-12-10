@@ -36,6 +36,7 @@ public partial class LocalMechInput : Node, ISimTickable
     private GameClock? _clock;
     private bool _jumpLatched;
     private bool _quickBoostLatched;
+    private bool _cycleLockLatched;
     private bool _suppressMouseFire;
 
     /// <summary>Fallback aim distance when no camera rig supplies an aim point, m.</summary>
@@ -87,6 +88,7 @@ public partial class LocalMechInput : Node, ISimTickable
         }
         if (@event.IsActionPressed("jump")) _jumpLatched = true;
         if (@event.IsActionPressed("quick_boost")) _quickBoostLatched = true;
+        if (@event.IsActionPressed("lock_cycle")) _cycleLockLatched = true;
     }
 
     public override void _Process(double delta)
@@ -133,11 +135,13 @@ public partial class LocalMechInput : Node, ISimTickable
                 | (_quickBoostLatched ? MechButtons.QuickBoost : MechButtons.None)
                 | (Input.IsActionPressed("boost") ? MechButtons.Boost : MechButtons.None)
                 | (fireRight ? MechButtons.FireRight : MechButtons.None)
-                | (fireLeft ? MechButtons.FireLeft : MechButtons.None),
+                | (fireLeft ? MechButtons.FireLeft : MechButtons.None)
+                | (_cycleLockLatched ? MechButtons.CycleLock : MechButtons.None),
             AimPoint = AimPoint ?? FallbackAimPoint(),
         };
         _jumpLatched = false;
         _quickBoostLatched = false;
+        _cycleLockLatched = false;
         return cmd;
     }
 

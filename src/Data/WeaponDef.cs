@@ -34,6 +34,8 @@ public partial class WeaponDef : DefBase
     [ExportGroup("Lock-on")]
     [Export] public bool LockOn { get; set; }
     [Export] public int MaxLocks { get; set; }
+    /// <summary>Seconds per multi-lock while targets are in the lock box.</summary>
+    [Export] public float LockTimePerLock { get; set; }
 
     public WeaponStats ToStats() => new()
     {
@@ -52,6 +54,7 @@ public partial class WeaponDef : DefBase
         Range = Range,
         GravityFactor = GravityFactor,
         VisualId = (byte)VisualId,
+        LockTimePerLock = LockTimePerLock,
     };
 
     protected override void ValidateFields(List<string> p)
@@ -66,6 +69,7 @@ public partial class WeaponDef : DefBase
         Positive(p, nameof(ProjectileSpeed), ProjectileSpeed);
         NonNegative(p, nameof(EnergyPerShot), EnergyPerShot);
         if (LockOn && MaxLocks < 1) p.Add("Lock-on weapons need MaxLocks >= 1.");
+        if (LockOn && !(LockTimePerLock > 0f)) p.Add("Lock-on weapons need LockTimePerLock > 0.");
         Positive(p, nameof(Range), Range);
         NonNegative(p, nameof(GravityFactor), GravityFactor);
         if (VisualId is < 0 or > 255) p.Add("VisualId must be 0..255.");

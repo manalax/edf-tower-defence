@@ -6,6 +6,7 @@ using Bulwark.Mech.Commands;
 using Bulwark.Net;
 using Bulwark.Net.Commands;
 using Bulwark.Sim.Projectiles;
+using Bulwark.Sim.Targets;
 using Bulwark.Sim.World;
 using Godot;
 
@@ -56,6 +57,13 @@ public partial class Bootstrap : Node
 
         var world = new SimWorld();
         Services.Register(world);
+
+        var targets = new TargetRegistry();
+        var dummies = new DummyTargets();
+        targets.Add(dummies);
+        Services.Register(targets);
+        Services.Register(dummies);
+        Clock.Register(dummies, DummyTargets.TickOrder);
         var playerProjectiles = new PlayerProjectiles(world, Events);
         Services.Register(playerProjectiles);
         Clock.Register(new MechWeaponsSystem(mechs, playerProjectiles.Pool), MechWeaponsSystem.TickOrder);
