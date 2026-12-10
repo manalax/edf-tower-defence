@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://src/Presentation/ImpactEventRelay.cs" id="6_relay"]
 [ext_resource type="PackedScene" path="res://scenes/vfx/impact_vfx.tscn" id="7_vfx"]
 [ext_resource type="Script" path="res://src/Presentation/TrainingRange.cs" id="8_range"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="9_hud"]
 
 [node name="MechSandbox" type="Node3D"]
 
@@ -37,3 +38,5 @@ relay_path = NodePath("../ImpactEventRelay")
 
 [node name="TrainingRange" type="Node3D" parent="."]
 script = ExtResource("8_range")
+
+[node name="Hud" parent="." instance=ExtResource("9_hud")]

@@ -150,12 +150,12 @@ public class LockOnTest
         AssertThat(seconds).IsBetween(1.1f, 1.6f); // 4 × 0.3 s (+ acquisition and tick rounding)
         await PhysicsFrames(s.Root, 30);
         AssertThat(s.Mech.GetLockCount()).IsEqual(4);
-        AssertThat(s.Range.ViewStateOf(0)).IsEqual(2); // dummy shows missile-locked
+        AssertThat(s.Mech.GetLocksOn(s.Range.TargetIdOf(0))).IsEqual(4); // all locks on the static dummy
 
         AimAt(s.Mech, Head(s.Mech) + new Vector3(100, 0, 0)); // look 90° away
         await PhysicsFrames(s.Root, 40);
         AssertThat(s.Mech.GetLockCount()).IsEqual(0);
         AssertThat(s.Mech.GetPrimaryTargetId()).IsEqual(-1);
-        AssertThat(s.Range.ViewStateOf(0)).IsEqual(0);
+        AssertThat(s.Mech.GetLocksOn(s.Range.TargetIdOf(0))).IsEqual(0);
     }
 }

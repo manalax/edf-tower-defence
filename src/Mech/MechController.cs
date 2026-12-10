@@ -80,6 +80,12 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
     private bool _fireShoulderRequested;
     private bool _reloadRequested;
     private readonly DebugStat?[] _ammoStats = new DebugStat?[3];
+    private readonly string[] _weaponNames = { "", "", "" };
+    private bool _hasLeadPoint;
+    private Vector3 _leadPoint;
+
+    /// <summary>Current armour points (GDD §3.2). Starts at the body's AP; damage arrives in F2.</summary>
+    public float CurrentAP { get; private set; }
     private DebugStat? _primaryStat;
     private DebugStat? _locksStat;
     private DebugStat? _inBoxStat;
@@ -229,6 +235,10 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
         _weapons = new MechWeapons(Assembly.RightArm, Assembly.LeftArm, Assembly.Shoulder, seed: (uint)(PeerId * 2654435761u + 1u));
         _fcs = new MechFcs(Assembly.Body.LockBoxSize, Assembly.Body.LockRange, Assembly.Body.MaxLocks, Assembly.Shoulder);
         if (HeadCamera is { } head) head.Position = Assembly.Body.HeadCameraOffset;
+        CurrentAP = Assembly.Body.AP;
+        var ids = new[] { Loadout.RightArmId, Loadout.LeftArmId, Loadout.ShoulderId };
+        for (int i = 0; i < 3; i++)
+            _weaponNames[i] = ids[i] is { } id && catalog.TryGet<WeaponDef>(id, out var def) ? def.DisplayName : "";
     }
 
     /// <summary>Host weapons step (MechWeaponsSystem, tick order +50).</summary>
@@ -279,6 +289,15 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
         };
         _fireShoulderRequested = false;
         _reloadRequested = false;
+
+        // Lead point the HUD shows: where the primary arm weapon's rounds meet the soft-locked target.
+        var leadWeapon = _weapons.Weapon(WeaponSlot.RightArm) ?? _weapons.Weapon(WeaponSlot.LeftArm);
+        _hasLeadPoint = hasLock && leadWeapon is not null;
+        if (_hasLeadPoint)
+        {
+            var muzzle = _weapons.Weapon(WeaponSlot.RightArm) is not null ? input.RightMuzzle : input.LeftMuzzle;
+            _leadPoint = Ballistics.InterceptPoint(muzzle, lockTarget.Position, lockTarget.Velocity, leadWeapon!.Value.ProjectileSpeed);
+        }
         _weapons.Step(input, dt, pool, PeerId, ref _energy, EnergyStats, _fcs);
         for (int i = 0; i < 3; i++)
             if (_ammoStats[i] is { } stat) stat.Value = IsReloading(i) ? -1 : GetAmmo(i);
@@ -311,6 +330,51 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
     public float GetTurnRateDegrees() => Mathf.RadToDeg(Stats.TurnRate);
 
     public bool CanJump() => Stats.JumpVelocity > 0f;
+
+    // Mech state for the GDScript HUD (F1.8).
+
+    public float GetAP() => CurrentAP;
+
+    public float GetMaxAP() => Assembly?.Body.AP ?? 0f;
+
+    /// <summary>Horizontal speed, m/s.</summary>
+    public float GetSpeed() => new Vector2(Velocity.X, Velocity.Z).Length();
+
+    /// <summary>Quick-boost readiness: 0 = just used … 1 = ready.</summary>
+    public float GetQuickBoostReady() =>
+        Stats.QuickBoostCooldown > 0f ? 1f - Mathf.Clamp(_state.QuickBoostCooldownLeft / Stats.QuickBoostCooldown, 0f, 1f) : 1f;
+
+    public bool IsLaunched() => Launched;
+
+    public string GetWeaponName(int slot) => slot is >= 0 and < 3 ? _weaponNames[slot] : "";
+
+    public float GetEnergyPerShot(int slot) => _weapons?.Weapon((WeaponSlot)slot)?.EnergyPerShot ?? 0f;
+
+    public bool HasLeadPoint() => _hasLeadPoint;
+
+    public Vector3 GetLeadPoint() => _leadPoint;
+
+    /// <summary>
+    /// The soft-lock primary and every missile-locked target: dictionaries {id, position, locks, primary}.
+    /// Allocates; call at UI rate only.
+    /// </summary>
+    public Godot.Collections.Array GetLockTargets()
+    {
+        var result = new Godot.Collections.Array();
+        if (_fcs is null || _targets is null) return result;
+        bool primaryListed = false;
+        for (int i = 0; i < _fcs.LockSlotCount; i++)
+        {
+            int id = _fcs.LockSlotTarget(i);
+            if (!_targets.TryGetById(id, out var c)) continue;
+            bool primary = id == _fcs.PrimaryId;
+            primaryListed |= primary;
+            result.Add(new Godot.Collections.Dictionary { ["id"] = id, ["position"] = c.Position, ["locks"] = _fcs.LockSlotLocks(i), ["primary"] = primary });
+        }
+        if (!primaryListed && _fcs.PrimaryId >= 0 && _targets.TryGetById(_fcs.PrimaryId, out var p))
+            result.Add(new Godot.Collections.Dictionary { ["id"] = p.Id, ["position"] = p.Position, ["locks"] = 0, ["primary"] = true });
+        return result;
+    }
 
     // FCS state for GDScript HUD (F1.8).
 

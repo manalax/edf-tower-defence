@@ -104,6 +104,10 @@ public partial class Bootstrap : Node
 
     // ---- GDScript-facing accessors (UI/debug glue reads these through the autoload) ----
 
+    /// <summary>The local pilot's mech (single player: the host's), or null. Used by the HUD.</summary>
+    public MechController? GetLocalMech() =>
+        Services.TryGet<MechRegistry>(out var mechs) && mechs.TryGet(PeerIds.Host, out var mech) ? mech as MechController : null;
+
     public long GetSimTick() => Clock.Tick;
 
     public float GetSimAlpha() => Clock.Alpha;

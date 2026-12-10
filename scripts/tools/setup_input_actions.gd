@@ -1,4 +1,5 @@
-## Writes the default input actions (keyboard + gamepad) and related project settings into
+## Writes the default input actions (keyboard + gamepad) and related project settings (layers,
+## physics interpolation, UI scaling) into
 ## project.godot, using Godot's own serialisation. Re-run after editing the table below.
 ##
 ##   godot --headless --path . --script res://scripts/tools/setup_input_actions.gd
@@ -61,6 +62,12 @@ func _initialize() -> void:
 	ProjectSettings.set_setting("layer_names/3d_physics/layer_3", "mechs")
 	ProjectSettings.set_setting("layer_names/3d_render/layer_2", "own_mech_fp_hidden")
 	ProjectSettings.set_setting("physics/common/physics_interpolation", true)
+
+	# UI scaling (F1.8): everything is authored for 1920x1080 and scaled uniformly; wider screens extend.
+	ProjectSettings.set_setting("display/window/size/viewport_width", 1920)
+	ProjectSettings.set_setting("display/window/size/viewport_height", 1080)
+	ProjectSettings.set_setting("display/window/stretch/mode", "canvas_items")
+	ProjectSettings.set_setting("display/window/stretch/aspect", "expand")
 
 	var err := ProjectSettings.save()
 	print("setup_input_actions: ", error_string(err))
