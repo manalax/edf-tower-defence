@@ -23,6 +23,15 @@ public struct MechIntent
 
     /// <summary>Quick-boost pressed (edge, consumed once).</summary>
     public bool QuickBoost;
+
+    /// <summary>Right-arm trigger held.</summary>
+    public bool FireRight;
+
+    /// <summary>Left-arm trigger held.</summary>
+    public bool FireLeft;
+
+    /// <summary>World point under the pilot's crosshair.</summary>
+    public Vector3 AimPoint;
 }
 
 /// <summary>Dynamic movement state owned by the host's mech.</summary>

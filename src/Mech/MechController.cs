@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Bulwark.Core;
 using Bulwark.Data;
 using Bulwark.Net;
+using Bulwark.Sim.Projectiles;
 using Godot;
 
 /// <summary>
@@ -14,11 +15,14 @@ using Godot;
 /// <see cref="DefCatalog"/>. A loadout that can't launch (unknown part, overweight, bad slot) leaves
 /// the mech inert and unregistered, so the host rejects its pilot's commands.</para>
 /// </summary>
-public partial class MechController : CharacterBody3D, IMechInputSink
+public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHost
 {
     public const uint LayerTerrain = 1u << 0;
     public const uint LayerStaticWorld = 1u << 1;
     public const uint LayerMechs = 1u << 2;
+
+    /// <summary>Right-arm muzzle relative to the mech origin, facing −Z (left arm is mirrored in X).</summary>
+    public static readonly Vector3 RightArmMuzzleOffset = new(1.3f, 2.6f, -0.8f);
 
     /// <summary>The peer piloting this mech.</summary>
     [Export] public int PeerId { get; set; } = PeerIds.Host;
@@ -62,6 +66,12 @@ public partial class MechController : CharacterBody3D, IMechInputSink
     public IReadOnlyList<string> LaunchProblems => _launchProblems;
 
     private readonly List<string> _launchProblems = new();
+    private MechWeapons? _weapons;
+
+    public Vector3 WorldPosition => GlobalPosition;
+
+    /// <summary>Shots fired by this mech's weapons since launch.</summary>
+    public long ShotsFired => _weapons?.ShotsFired ?? 0;
 
     public MechLoadout Loadout => new(LegsId, BodyId, NullIfEmpty(RightArmId), NullIfEmpty(LeftArmId), NullIfEmpty(ShoulderId));
 
@@ -186,7 +196,27 @@ public partial class MechController : CharacterBody3D, IMechInputSink
         Launched = Assembly.CanLaunch;
         Stats = Assembly.Movement;
         EnergyStats = Assembly.Energy;
+        _weapons = new MechWeapons(Assembly.RightArm, Assembly.LeftArm);
         if (HeadCamera is { } head) head.Position = Assembly.Body.HeadCameraOffset;
+    }
+
+    /// <summary>Host weapons step (MechWeaponsSystem, tick order +50).</summary>
+    public void StepWeapons(float dt, ProjectilePool pool)
+    {
+        if (_weapons is null || !Launched) return;
+        var basis = Basis.FromEuler(new Vector3(0f, _state.BodyYaw, 0f));
+        var right = RightArmMuzzleOffset;
+        var left = new Vector3(-right.X, right.Y, right.Z);
+        var input = new WeaponFireInput
+        {
+            FireRight = _intent.FireRight,
+            FireLeft = _intent.FireLeft,
+            AimPoint = _intent.AimPoint,
+            AimForward = Basis.FromEuler(new Vector3(_intent.AimPitch, _intent.AimYaw, 0f)) * Vector3.Forward,
+            RightMuzzle = GlobalPosition + basis * right,
+            LeftMuzzle = GlobalPosition + basis * left,
+        };
+        _weapons.Step(input, dt, pool, PeerId);
     }
 
     private static string? NullIfEmpty(string s) => string.IsNullOrEmpty(s) ? null : s;

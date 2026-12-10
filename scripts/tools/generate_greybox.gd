@@ -86,6 +86,7 @@ func _generate() -> void:
 	_add_spawn(root)
 	_add_build_zone(root)
 	_add_obstacles(root)
+	_add_map_runtime(root)
 
 	_set_owner_recursive(root, root)
 	var packed := PackedScene.new()
@@ -233,6 +234,16 @@ func _add_obstacles(parent: Node) -> void:
 			var rh: Vector2 = o[3]
 			_add_static_cylinder(group, name, pos, rh.x, rh.y + 1.0, Color(0.35, 0.33, 0.3)).add_to_group("static_obstacles", true)
 		idx += 1
+
+
+## Hands the baked heightfield and static-prop raycasts to the sim (bake the heightfield after generating).
+func _add_map_runtime(parent: Node) -> void:
+	var rt := Node.new()
+	rt.name = "MapRuntime"
+	rt.set_script(load("res://src/Core/MapRuntime.cs"))
+	if ResourceLoader.exists("res://data/maps/greybox/heightfield.res"):
+		rt.set("HeightField", load("res://data/maps/greybox/heightfield.res"))
+	parent.add_child(rt)
 
 
 func _add_debug_camera(parent: Node) -> void:

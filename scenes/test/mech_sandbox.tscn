@@ -4,6 +4,9 @@
 [ext_resource type="PackedScene" path="res://scenes/mech/mech.tscn" id="2_mech"]
 [ext_resource type="Script" path="res://src/Mech/LocalMechInput.cs" id="3_input"]
 [ext_resource type="Script" path="res://src/Mech/MechCameraRig.cs" id="4_rig"]
+[ext_resource type="Script" path="res://src/Presentation/ProjectileRenderer.cs" id="5_renderer"]
+[ext_resource type="Script" path="res://src/Presentation/ImpactEventRelay.cs" id="6_relay"]
+[ext_resource type="PackedScene" path="res://scenes/vfx/impact_vfx.tscn" id="7_vfx"]
 
 [node name="MechSandbox" type="Node3D"]
 
@@ -20,3 +23,12 @@ MechPath = NodePath("../Mech")
 script = ExtResource("4_rig")
 MechPath = NodePath("../Mech")
 InputPath = NodePath("../LocalMechInput")
+
+[node name="ProjectileRenderer" type="Node3D" parent="."]
+script = ExtResource("5_renderer")
+
+[node name="ImpactEventRelay" type="Node" parent="."]
+script = ExtResource("6_relay")
+
+[node name="ImpactVfx" parent="." instance=ExtResource("7_vfx")]
+relay_path = NodePath("../ImpactEventRelay")

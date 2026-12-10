@@ -8,7 +8,7 @@ extends SceneTree
 
 const DEADZONE := 0.2
 
-# action -> [keys (physical keycodes), joypad buttons, joypad axes as [axis, direction]]
+# action -> [keys (physical keycodes), joypad buttons, joypad axes as [axis, direction], mouse buttons]
 var ACTIONS := {
 	"move_forward": [[KEY_W], [], [[JOY_AXIS_LEFT_Y, -1.0]]],
 	"move_back": [[KEY_S], [], [[JOY_AXIS_LEFT_Y, 1.0]]],
@@ -22,6 +22,9 @@ var ACTIONS := {
 	"camera_toggle": [[KEY_V], [JOY_BUTTON_BACK], []],
 	"boost": [[KEY_SHIFT], [JOY_BUTTON_LEFT_SHOULDER], []],
 	"quick_boost": [[KEY_Q], [JOY_BUTTON_B], []],
+	# GDD §3.4: RMB/LMB (or triggers) fire the right/left arm.
+	"fire_right": [[], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]], [MOUSE_BUTTON_RIGHT]],
+	"fire_left": [[], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]], [MOUSE_BUTTON_LEFT]],
 }
 
 
@@ -44,6 +47,12 @@ func _initialize() -> void:
 			e.axis_value = axis_spec[1]
 			e.device = -1
 			events.append(e)
+		if spec.size() > 3:
+			for mb in spec[3]:
+				var e := InputEventMouseButton.new()
+				e.button_index = mb
+				e.device = -1
+				events.append(e)
 		ProjectSettings.set_setting("input/" + action, {"deadzone": DEADZONE, "events": events})
 
 	ProjectSettings.set_setting("layer_names/3d_physics/layer_3", "mechs")

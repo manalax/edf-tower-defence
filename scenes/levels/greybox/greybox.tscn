@@ -1,6 +1,8 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/debug/debug_camera.gd" id="1_eeoy0"]
+[ext_resource type="Script" path="res://src/Core/MapRuntime.cs" id="2_mapruntime"]
+[ext_resource type="Resource" path="res://data/maps/greybox/heightfield.res" id="3_heightfield"]
 
 [sub_resource type="Terrain3DMaterial" id="Terrain3DMaterial_83nwb"]
 _shader_parameters = {
@@ -407,3 +409,7 @@ mesh = SubResource("BoxMesh_f1f7s")
 [node name="Shape" type="CollisionShape3D" parent="Obstacles/Obstacle09" unique_id=2002007827]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 0)
 shape = SubResource("BoxShape3D_46g47")
+
+[node name="MapRuntime" type="Node" parent="."]
+script = ExtResource("2_mapruntime")
+HeightField = ExtResource("3_heightfield")

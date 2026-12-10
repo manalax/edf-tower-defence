@@ -102,6 +102,70 @@ public class LocalMechInputTest
         AssertThat(input.SampleCommand(7).Buttons).IsEqual(MechButtons.None);
     }
 
+    [TestCase]
+    public async Task MouseAndTriggersFireTheArms()
+    {
+        var runner = ISceneRunner.Load(SandboxScene, autoFree: true);
+        var (root, _) = Find(runner);
+        var input = TakeOver(root);
+        input.CaptureMouseOnClick = false;
+        await PhysicsFrames(root, 2);
+
+        runner.SimulateMouseButtonPress(MouseButton.Right);
+        await runner.AwaitInputProcessed();
+        AssertThat(input.SampleCommand(1).Buttons).IsEqual(MechButtons.FireRight); // held → every tick
+        AssertThat(input.SampleCommand(2).Buttons).IsEqual(MechButtons.FireRight);
+        runner.SimulateMouseButtonRelease(MouseButton.Right);
+        runner.SimulateMouseButtonPress(MouseButton.Left);
+        await runner.AwaitInputProcessed();
+        AssertThat(input.SampleCommand(3).Buttons).IsEqual(MechButtons.FireLeft);
+        runner.SimulateMouseButtonRelease(MouseButton.Left);
+        await runner.AwaitInputProcessed();
+
+        Stick(JoyAxis.TriggerRight, 1f);
+        Stick(JoyAxis.TriggerLeft, 1f);
+        await runner.AwaitInputProcessed();
+        AssertThat(input.SampleCommand(4).Buttons).IsEqual(MechButtons.FireRight | MechButtons.FireLeft);
+        Stick(JoyAxis.TriggerRight, 0f);
+        Stick(JoyAxis.TriggerLeft, 0f);
+        await runner.AwaitInputProcessed();
+        AssertThat(input.SampleCommand(5).Buttons).IsEqual(MechButtons.None);
+    }
+
+    [TestCase]
+    public async Task TheClickThatCapturesTheMouseDoesNotFire()
+    {
+        var runner = ISceneRunner.Load(SandboxScene, autoFree: true);
+        var (root, _) = Find(runner);
+        var input = TakeOver(root);
+        await PhysicsFrames(root, 2);
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+
+        runner.SimulateMouseButtonPress(MouseButton.Right);
+        await runner.AwaitInputProcessed();
+        AssertThat(input.SampleCommand(1).Buttons & MechButtons.FireRight).IsEqual(MechButtons.None);
+        runner.SimulateMouseButtonRelease(MouseButton.Right);
+        await runner.AwaitInputProcessed();
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+    }
+
+    [TestCase]
+    public async Task AimPointLiesOnTheCameraCentreRay()
+    {
+        var runner = ISceneRunner.Load(SandboxScene, autoFree: true);
+        var (root, _) = Find(runner);
+        var input = root.GetNode<LocalMechInput>("LocalMechInput");
+        var rig = root.GetNode<MechCameraRig>("CameraRig");
+        input.Aim.Reset(0f, MechMovementStats.Deg(-10f)); // look slightly down at the ground ahead
+        await runner.SimulateFrames(3);
+
+        AssertThat(input.AimPoint.HasValue).IsTrue();
+        var cam = rig.Camera.GlobalTransform;
+        var toPoint = (input.AimPoint!.Value - cam.Origin).Normalized();
+        AssertThat(toPoint.Dot(-cam.Basis.Z)).IsGreater(0.9999f);
+        AssertThat(input.SampleCommand(1).AimPoint == input.AimPoint.Value).IsTrue();
+    }
+
     /// <summary>Stops the game's own per-tick sampling so only the test consumes latched presses.</summary>
     private static LocalMechInput TakeOver(Node root)
     {

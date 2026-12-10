@@ -38,8 +38,9 @@ Strategy: **single-player vertical slice first**, built on the host-authoritativ
 - [x] **F1.4 Data defs: Legs/Body/Weapon.** Resource classes plus 2 legs (biped, tank), 1 body, 2 weapons as `.tres`. `MechAssembly` computes derived stats (GDD §3.2), including the weight penalty.
   - AC: unit tests for stat derivation and the over-weight check.
   - Done 2026-12-10: `src/Data/{DefBase,LegsDef,BodyDef,WeaponDef,MechRulesDef,DefCatalog}.cs`, `src/Mech/{PartStats,MechAssembly}.cs`, content in `data/{parts,weapons,rules}/`. `MechController` builds from part IDs. Tests: `MechAssemblyTest` (derivation, penalty scope, over-weight, slots), `DefCatalogTest`, controller loadout tests.
-- [ ] **F1.5 Player projectile system.** SoA `PlayerProjectiles`, MultiMesh rendering, world collision (heightfield + raycast).
+- [x] **F1.5 Player projectile system.** SoA `PlayerProjectiles`, MultiMesh rendering, world collision (heightfield + raycast).
   - AC: the assault rifle fires visible projectiles that impact terrain with a hit VFX.
+  - Done 2026-12-10: `src/Sim/Projectiles/`, `src/Sim/World/{SimWorld,StaticAabbFilter}.cs`, `HeightField.IntersectSegment`, `src/Mech/MechWeapons.cs`, `src/Core/MapRuntime.cs`, `src/Presentation/{ProjectileRenderer,ImpactEventRelay}.cs`, `scripts/vfx/impact_vfx.gd`; fire bits + aim point in `PlayerInputCommand`. AC test: `tests/Mech/RifleFireTest.cs`. Bench `tests/bench/player_projectiles.tscn` (optimized, dev Mac): 2,000 live = 1.59 ms median/tick, render 0.72 ms/frame; 4,000 live = 2.82 ms (over 2 ms; ~8× a realistic 4-player peak; revisit in F9.5).
 - [ ] **F1.6 FCS & lock-on.** Lock box, soft-lock aim correction with lead prediction, lock cycling, multi-lock accumulation for missiles.
   - AC: a static and a moving dummy target can be soft-locked. The missile gets N locks over time.
 - [ ] **F1.7 Weapons pass 1.** Assault Rifle, Machine Gun, Multi-Missile (homing). Magazine/reload, energy weapons hooked to energy.

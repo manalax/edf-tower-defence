@@ -1,0 +1,87 @@
+namespace Bulwark.Core;
+
+using System.Collections.Generic;
+using Bulwark.Data;
+using Bulwark.Sim.World;
+using Godot;
+
+/// <summary>
+/// Godot-side bridge for a level: on ready it gives the sim the map's baked heightfield and a raycaster
+/// for static props (<see cref="SimWorld"/>); on exit it clears them. Lives in each level scene.
+/// </summary>
+public partial class MapRuntime : Node
+{
+    /// <summary>Physics layer 2 "static_world".</summary>
+    public const uint StaticWorldMask = 1u << 1;
+
+    [Export] public HeightFieldData? HeightField { get; set; }
+
+    private SimWorld? _world;
+
+    public override void _Ready()
+    {
+        if (!Bootstrap.Services.TryGet(out _world)) return;
+        var hf = HeightField?.ToHeightField();
+        if (hf is null) GD.PushWarning($"MapRuntime '{GetPath()}' has no HeightField; projectiles won't hit terrain.");
+        var parent = GetParent<Node>();
+        var raycaster = new PhysicsStaticRaycaster(GetViewport().World3D, CollectStaticBoxes(parent));
+        _world.SetMap(hf, raycaster);
+    }
+
+    public override void _ExitTree() => _world?.Clear();
+
+    /// <summary>World boxes around every collision shape of static bodies on the static_world layer.</summary>
+    private static List<Aabb> CollectStaticBoxes(Node root)
+    {
+        var boxes = new List<Aabb>();
+        Walk(root, boxes);
+        return boxes;
+    }
+
+    private static void Walk(Node node, List<Aabb> boxes)
+    {
+        if (node is CollisionShape3D { Shape: { } shape } cs && cs.GetParent() is StaticBody3D body && (body.CollisionLayer & StaticWorldMask) != 0)
+        {
+            var local = shape.GetDebugMesh().GetAabb();
+            boxes.Add((cs.GlobalTransform * local).Grow(0.25f));
+        }
+        foreach (var child in node.GetChildren()) Walk(child, boxes);
+    }
+}
+
+/// <summary>Static-prop raycasts through Godot physics, pre-filtered by <see cref="StaticAabbFilter"/>.</summary>
+public sealed class PhysicsStaticRaycaster : IStaticRaycaster
+{
+    private readonly World3D _world;
+    private readonly StaticAabbFilter _filter;
+    private readonly PhysicsRayQueryParameters3D _query = new() { CollisionMask = MapRuntime.StaticWorldMask };
+
+    public PhysicsStaticRaycaster(World3D world, IEnumerable<Aabb> staticBoxes)
+    {
+        _world = world;
+        _filter = new StaticAabbFilter(staticBoxes);
+    }
+
+    public int BoxCount => _filter.Count;
+
+    /// <summary>Segments tested / segments that needed a physics raycast (bench/debug).</summary>
+    public long Tests { get; private set; }
+
+    public long PhysicsRays { get; private set; }
+
+    public bool Raycast(Vector3 from, Vector3 to, out Vector3 point, out Vector3 normal)
+    {
+        point = default;
+        normal = default;
+        Tests++;
+        if (!_filter.SegmentMayHit(from, to)) return false; // the common case: no allocation
+        PhysicsRays++;
+        _query.From = from;
+        _query.To = to;
+        var hit = _world.DirectSpaceState.IntersectRay(_query);
+        if (hit.Count == 0) return false;
+        point = hit["position"].AsVector3();
+        normal = hit["normal"].AsVector3();
+        return true;
+    }
+}

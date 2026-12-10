@@ -5,6 +5,8 @@ using Bulwark.Mech;
 using Bulwark.Mech.Commands;
 using Bulwark.Net;
 using Bulwark.Net.Commands;
+using Bulwark.Sim.Projectiles;
+using Bulwark.Sim.World;
 using Godot;
 
 /// <summary>
@@ -51,6 +53,17 @@ public partial class Bootstrap : Node
         var mechs = new MechRegistry();
         Services.Register(mechs);
         MechCommands.Register(dispatcher, mechs);
+
+        var world = new SimWorld();
+        Services.Register(world);
+        var playerProjectiles = new PlayerProjectiles(world, Events);
+        Services.Register(playerProjectiles);
+        Clock.Register(new MechWeaponsSystem(mechs, playerProjectiles.Pool), MechWeaponsSystem.TickOrder);
+        Clock.Register(playerProjectiles.System, ProjectileSystem.TickOrder);
+        Debug.AddProvider("Projectiles", "player live", () => playerProjectiles.Pool.Count);
+        Debug.AddProvider("Projectiles", "player dropped", () => playerProjectiles.Pool.Dropped);
+        Debug.AddProvider("Projectiles", "impacts total", () => playerProjectiles.System.TotalImpacts);
+        Debug.AddProvider("Projectiles", "sim ms", () => playerProjectiles.System.LastTickMs, "0.000");
 
         RegisterCoreStats(transport, dispatcher);
 

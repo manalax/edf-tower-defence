@@ -3,6 +3,7 @@ namespace Bulwark.Mech.Commands;
 using System;
 using Bulwark.Net;
 using Bulwark.Net.Commands;
+using Godot;
 
 /// <summary>Button bits carried by <see cref="PlayerInputCommand"/>. Append only.</summary>
 [Flags]
@@ -18,6 +19,12 @@ public enum MechButtons : byte
 
     /// <summary>Quick-boost was pressed at least once since the previous command.</summary>
     QuickBoost = 1 << 2,
+
+    /// <summary>Right-arm trigger held (state).</summary>
+    FireRight = 1 << 3,
+
+    /// <summary>Left-arm trigger held (state).</summary>
+    FireLeft = 1 << 4,
 }
 
 /// <summary>
@@ -39,6 +46,9 @@ public struct PlayerInputCommand : ICommand
     public float AimPitch;
     public MechButtons Buttons;
 
+    /// <summary>World point under the pilot's crosshair (client camera raycast); weapons converge on it.</summary>
+    public Vector3 AimPoint;
+
     public readonly void Serialize(NetWriter writer)
     {
         writer.WriteUInt(ClientTick);
@@ -47,6 +57,7 @@ public struct PlayerInputCommand : ICommand
         writer.WriteFloat(AimYaw);
         writer.WriteFloat(AimPitch);
         writer.WriteByte((byte)Buttons);
+        writer.WriteVector3(AimPoint);
     }
 
     public void Deserialize(ref NetReader reader)
@@ -57,5 +68,6 @@ public struct PlayerInputCommand : ICommand
         AimYaw = reader.ReadFloat();
         AimPitch = reader.ReadFloat();
         Buttons = (MechButtons)reader.ReadByte();
+        AimPoint = reader.ReadVector3();
     }
 }

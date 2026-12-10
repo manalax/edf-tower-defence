@@ -1,0 +1,120 @@
+namespace Bulwark.Sim.Projectiles;
+
+using System;
+using System.Diagnostics;
+using Bulwark.Core;
+using Bulwark.Sim.World;
+using Godot;
+
+public enum ImpactSurface : byte
+{
+    Terrain = 0,
+    Static = 1,
+}
+
+/// <summary>Published when a projectile hits the world. Presentation spawns hit VFX from it.</summary>
+public readonly record struct ProjectileImpact(
+    Vector3 Position, Vector3 Normal, ImpactSurface Surface, byte VisualId, int OwnerId, float Damage, byte DamageType);
+
+/// <summary>
+/// Steps a projectile pool at the fixed 30 Hz sim rate (ARCHITECTURE §6): kinematic integration,
+/// swept-segment collision against the heightfield and (for player projectiles) static props, impact
+/// events, expiry. Pure C# apart from the injected <see cref="IStaticRaycaster"/>. Allocation-free per tick.
+/// </summary>
+public sealed class ProjectileSystem : ISimTickable
+{
+    /// <summary>Clock order: after commands (−1000) and weapons (+50).</summary>
+    public const int TickOrder = 100;
+
+    public const float DefaultGravity = 9.81f;
+
+    private readonly EventBus? _events;
+    private readonly SimWorld _world;
+
+    public ProjectileSystem(ProjectilePool pool, SimWorld world, EventBus? events, bool collideWithStatics = true, float gravity = DefaultGravity)
+    {
+        Pool = pool ?? throw new ArgumentNullException(nameof(pool));
+        _world = world ?? throw new ArgumentNullException(nameof(world));
+        _events = events;
+        CollideWithStatics = collideWithStatics;
+        Gravity = gravity;
+    }
+
+    public ProjectilePool Pool { get; }
+
+    /// <summary>Raycast static props (player projectiles only; enemy projectiles use a coarse grid, F2.7).</summary>
+    public bool CollideWithStatics { get; }
+
+    public float Gravity { get; }
+
+    public long TotalImpacts { get; private set; }
+
+    public int ImpactsLastTick { get; private set; }
+
+    public double LastTickMs { get; private set; }
+
+    public void SimTick(long tick, float dt) => Step(dt);
+
+    public void Step(float dt)
+    {
+        long start = Stopwatch.GetTimestamp();
+        var pool = Pool;
+        var hf = _world.HeightField;
+        var statics = CollideWithStatics ? _world.Statics : null;
+        int impacts = 0;
+
+        // Backwards: Free swap-removes the last active entry into index i, which was already processed.
+        for (int i = pool.Count - 1; i >= 0; i--)
+        {
+            int s = pool.ActiveSlot(i);
+            float step = pool.FirstStep[s] > 0f ? MathF.Min(pool.FirstStep[s], dt) : dt;
+            pool.FirstStep[s] = 0f;
+            var from = pool.Position[s];
+            var vel = pool.Velocity[s];
+            vel.Y -= Gravity * pool.GravityFactor[s] * step;
+            var to = from + vel * step;
+            pool.PrevPosition[s] = from;
+            pool.Position[s] = to;
+            pool.Velocity[s] = vel;
+            pool.TimeLeft[s] -= step;
+
+            float bestT = float.MaxValue;
+            Vector3 hitPoint = default, hitNormal = default;
+            var surface = ImpactSurface.Terrain;
+
+            if (hf is not null && hf.IntersectSegment(from, to, out float tt))
+            {
+                bestT = tt;
+                hitPoint = from + (to - from) * tt;
+                hitNormal = hf.Normal(hitPoint.X, hitPoint.Z);
+            }
+            if (statics is not null && statics.Raycast(from, to, out var sp, out var sn))
+            {
+                float len2 = (to - from).LengthSquared();
+                float st = len2 > 0f ? (sp - from).Dot(to - from) / len2 : 0f;
+                if (st < bestT)
+                {
+                    bestT = st;
+                    hitPoint = sp;
+                    hitNormal = sn;
+                    surface = ImpactSurface.Static;
+                }
+            }
+
+            if (bestT <= 1f)
+            {
+                _events?.Publish(new ProjectileImpact(hitPoint, hitNormal, surface, pool.VisualId[s], pool.OwnerId[s], pool.Damage[s], pool.DamageType[s]));
+                pool.Free(s);
+                impacts++;
+            }
+            else if (pool.TimeLeft[s] <= 0f)
+            {
+                pool.Free(s);
+            }
+        }
+
+        ImpactsLastTick = impacts;
+        TotalImpacts += impacts;
+        LastTickMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+    }
+}

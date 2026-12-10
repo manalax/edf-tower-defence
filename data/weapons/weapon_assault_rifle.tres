@@ -17,3 +17,6 @@ ProjectileSpeed = 400.0
 EnergyPerShot = 0.0
 LockOn = false
 MaxLocks = 0
+Range = 450.0
+GravityFactor = 0.0
+VisualId = 0

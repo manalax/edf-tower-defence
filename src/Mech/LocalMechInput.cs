@@ -36,6 +36,16 @@ public partial class LocalMechInput : Node, ISimTickable
     private GameClock? _clock;
     private bool _jumpLatched;
     private bool _quickBoostLatched;
+    private bool _suppressMouseFire;
+
+    /// <summary>Fallback aim distance when no camera rig supplies an aim point, m.</summary>
+    public const float FallbackAimDistance = 300f;
+
+    /// <summary>
+    /// World point under the crosshair, set every frame by <see cref="MechCameraRig"/>. When unset,
+    /// a point straight along the aim from the mech's head is used.
+    /// </summary>
+    public Vector3? AimPoint { get; set; }
 
     public MechAim Aim { get; } = new();
 
@@ -66,6 +76,8 @@ public partial class LocalMechInput : Node, ISimTickable
                 break;
             case InputEventMouseButton { Pressed: true } when CaptureMouseOnClick && Input.MouseMode != Input.MouseModeEnum.Captured:
                 Input.MouseMode = Input.MouseModeEnum.Captured;
+                // Action state already saw this click; don't let the capture click fire a weapon.
+                _suppressMouseFire = true;
                 GetViewport().SetInputAsHandled();
                 break;
             case InputEventKey { Pressed: true, Keycode: Key.Escape } when Input.MouseMode == Input.MouseModeEnum.Captured:
@@ -79,6 +91,9 @@ public partial class LocalMechInput : Node, ISimTickable
 
     public override void _Process(double delta)
     {
+        if (_suppressMouseFire && !Input.IsMouseButtonPressed(MouseButton.Left) && !Input.IsMouseButtonPressed(MouseButton.Right))
+            _suppressMouseFire = false;
+
         var stick = Input.GetVector("look_left", "look_right", "look_up", "look_down");
         if (stick != Vector2.Zero)
         {
@@ -103,6 +118,8 @@ public partial class LocalMechInput : Node, ISimTickable
     public PlayerInputCommand SampleCommand(long tick)
     {
         var move = Input.GetVector("move_left", "move_right", "move_forward", "move_back");
+        bool fireRight = Input.IsActionPressed("fire_right") && !(_suppressMouseFire && Input.IsMouseButtonPressed(MouseButton.Right));
+        bool fireLeft = Input.IsActionPressed("fire_left") && !(_suppressMouseFire && Input.IsMouseButtonPressed(MouseButton.Left));
         var cmd = new PlayerInputCommand
         {
             ClientTick = (uint)tick,
@@ -114,11 +131,21 @@ public partial class LocalMechInput : Node, ISimTickable
             // sent exactly once even when several sim ticks run in one frame.
             Buttons = (_jumpLatched ? MechButtons.Jump : MechButtons.None)
                 | (_quickBoostLatched ? MechButtons.QuickBoost : MechButtons.None)
-                | (Input.IsActionPressed("boost") ? MechButtons.Boost : MechButtons.None),
+                | (Input.IsActionPressed("boost") ? MechButtons.Boost : MechButtons.None)
+                | (fireRight ? MechButtons.FireRight : MechButtons.None)
+                | (fireLeft ? MechButtons.FireLeft : MechButtons.None),
+            AimPoint = AimPoint ?? FallbackAimPoint(),
         };
         _jumpLatched = false;
         _quickBoostLatched = false;
         return cmd;
+    }
+
+    private Vector3 FallbackAimPoint()
+    {
+        var head = _mech is not null ? _mech.GlobalPosition + Vector3.Up * 3.5f : Vector3.Zero;
+        var forward = Basis.FromEuler(new Vector3(Aim.Pitch, Aim.Yaw, 0f)) * Vector3.Forward;
+        return head + forward * FallbackAimDistance;
     }
 
     public void SimTick(long tick, float dt)

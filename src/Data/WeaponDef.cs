@@ -24,6 +24,12 @@ public partial class WeaponDef : DefBase
     [Export] public float ProjectileSpeed { get; set; }
     /// <summary>Energy per shot (energy weapons); 0 = magazine only.</summary>
     [Export] public float EnergyPerShot { get; set; }
+    /// <summary>Maximum travel distance, m.</summary>
+    [Export] public float Range { get; set; } = 400f;
+    /// <summary>0 = flat trajectory; &gt; 0 = ballistic.</summary>
+    [Export] public float GravityFactor { get; set; }
+    /// <summary>Projectile visual (0 = player tracer).</summary>
+    [Export(PropertyHint.Range, "0,255,1")] public int VisualId { get; set; }
 
     [ExportGroup("Lock-on")]
     [Export] public bool LockOn { get; set; }
@@ -43,6 +49,9 @@ public partial class WeaponDef : DefBase
         EnergyPerShot = EnergyPerShot,
         LockOn = LockOn,
         MaxLocks = MaxLocks,
+        Range = Range,
+        GravityFactor = GravityFactor,
+        VisualId = (byte)VisualId,
     };
 
     protected override void ValidateFields(List<string> p)
@@ -57,5 +66,8 @@ public partial class WeaponDef : DefBase
         Positive(p, nameof(ProjectileSpeed), ProjectileSpeed);
         NonNegative(p, nameof(EnergyPerShot), EnergyPerShot);
         if (LockOn && MaxLocks < 1) p.Add("Lock-on weapons need MaxLocks >= 1.");
+        Positive(p, nameof(Range), Range);
+        NonNegative(p, nameof(GravityFactor), GravityFactor);
+        if (VisualId is < 0 or > 255) p.Add("VisualId must be 0..255.");
     }
 }

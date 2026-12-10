@@ -14,10 +14,12 @@ using static GdUnit4.Assertions;
 [TestSuite]
 public class PlayerInputCommandTest
 {
+#pragma warning disable GdUnit0501 // Godot math structs (Vector3) only; no engine needed
     private sealed class FakeMech : IMechInputSink
     {
         public readonly List<MechIntent> Received = new();
         public MechMovementStats Stats => MechMovementStats.Default;
+        public Godot.Vector3 WorldPosition => Godot.Vector3.Zero;
         public void SetIntent(in MechIntent intent) => Received.Add(intent);
     }
 
@@ -46,7 +48,11 @@ public class PlayerInputCommandTest
     [TestCase]
     public void RoundTripsThroughSerialisation()
     {
-        var cmd = new PlayerInputCommand { ClientTick = 77, MoveX = -0.5f, MoveForward = 0.25f, AimYaw = 1.5f, AimPitch = -0.3f, Buttons = MechButtons.Jump };
+        var cmd = new PlayerInputCommand
+        {
+            ClientTick = 77, MoveX = -0.5f, MoveForward = 0.25f, AimYaw = 1.5f, AimPitch = -0.3f,
+            Buttons = MechButtons.Jump | MechButtons.FireRight, AimPoint = new Godot.Vector3(12.5f, -3f, 400f),
+        };
         var w = new NetWriter();
         cmd.Serialize(w);
         var r = new NetReader(w.WrittenSpan);
@@ -111,6 +117,33 @@ public class PlayerInputCommandTest
     }
 
     [TestCase]
+    public void FireBitsAndAimPointReachTheIntent()
+    {
+        var rig = new Rig();
+        var mech = new FakeMech();
+        rig.Mechs.Register(PeerIds.Host, mech);
+        rig.Sender.Send(new PlayerInputCommand { Buttons = MechButtons.FireRight | MechButtons.FireLeft, AimPoint = new Godot.Vector3(1, 2, -300) });
+        rig.Tick();
+        AssertThat(mech.Received.Count).IsEqual(1);
+        AssertThat(mech.Received[0].FireRight).IsTrue();
+        AssertThat(mech.Received[0].FireLeft).IsTrue();
+        AssertThat(mech.Received[0].AimPoint.Z).IsEqual(-300f);
+    }
+
+    [TestCase]
+    public void BadAimPointsAreRejected()
+    {
+        var rig = new Rig();
+        var mech = new FakeMech(); // at the origin
+        rig.Mechs.Register(PeerIds.Host, mech);
+        rig.Sender.Send(new PlayerInputCommand { AimPoint = new Godot.Vector3(float.NaN, 0, 0) });
+        rig.Sender.Send(new PlayerInputCommand { AimPoint = new Godot.Vector3(0, 0, MechCommands.MaxAimDistance + 10f) });
+        rig.Tick();
+        AssertThat(mech.Received.Count).IsEqual(0);
+        AssertThat(rig.Rejected.Count).IsEqual(2);
+    }
+
+    [TestCase]
     public void SenderWithoutMechIsRejected()
     {
         var rig = new Rig();
@@ -130,4 +163,5 @@ public class PlayerInputCommandTest
         AssertThat(mechs.Unregister(1, new FakeMech())).IsFalse();
         AssertThat(mechs.Unregister(1, a)).IsTrue();
     }
+#pragma warning restore GdUnit0501
 }

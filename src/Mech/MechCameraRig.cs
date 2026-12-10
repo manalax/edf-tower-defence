@@ -36,6 +36,9 @@ public partial class MechCameraRig : Node3D
     [Export] public float CollisionRadius { get; set; } = 0.4f;
     [Export] public float ThirdPersonFov { get; set; } = 80f;
 
+    /// <summary>How far the crosshair raycast reaches, m.</summary>
+    [Export] public float AimRange { get; set; } = 600f;
+
     [ExportGroup("First person")]
     [Export] public float FirstPersonFov { get; set; } = 70f;
 
@@ -46,6 +49,11 @@ public partial class MechCameraRig : Node3D
     private PhysicsShapeQueryParameters3D _query = null!;
 
     public Camera3D Camera => _camera;
+
+    /// <summary>World point under the screen centre from the last update (what weapons converge on).</summary>
+    public Vector3 AimPoint { get; private set; }
+
+    private PhysicsRayQueryParameters3D? _aimQuery;
 
     /// <summary>Third-person pivot (shoulder point) used for the last frame; for tests/debug.</summary>
     public Vector3 LastPivot { get; private set; }
@@ -88,7 +96,28 @@ public partial class MechCameraRig : Node3D
         UpdateCamera(); // instant: the very next rendered frame already uses the new view
     }
 
-    public override void _Process(double delta) => UpdateCamera();
+    public override void _Process(double delta)
+    {
+        UpdateCamera();
+        UpdateAimPoint();
+    }
+
+    /// <summary>
+    /// Raycasts from the camera through the screen centre (terrain + static world) and hands the hit
+    /// (or the far point) to the local input as the aim point. One ray per frame.
+    /// </summary>
+    public void UpdateAimPoint()
+    {
+        if (_camera is null || !IsInsideTree()) return;
+        var origin = _camera.GlobalPosition;
+        var far = origin + -_camera.GlobalBasis.Z * AimRange;
+        _aimQuery ??= new PhysicsRayQueryParameters3D { CollisionMask = MechController.LayerTerrain | MechController.LayerStaticWorld };
+        _aimQuery.From = origin;
+        _aimQuery.To = far;
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(_aimQuery);
+        AimPoint = hit.Count > 0 ? hit["position"].AsVector3() : far;
+        if (_input is not null) _input.AimPoint = AimPoint;
+    }
 
     /// <summary>Positions the camera for the current mode. Public so tests can force an update.</summary>
     public void UpdateCamera()

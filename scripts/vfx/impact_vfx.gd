@@ -1,0 +1,104 @@
+## Projectile hit VFX (F1.5): a round-robin pool of one-shot particle bursts plus a short light flash.
+## Listens to an ImpactEventRelay (C# EventBus → Godot signal). Presentation only.
+class_name ImpactVfx
+extends Node3D
+
+const POOL_SIZE := 32
+const LIGHT_POOL_SIZE := 6
+const FLASH_TIME := 0.08
+
+@export var relay_path: NodePath
+@export var terrain_color := Color(0.62, 0.58, 0.5)
+@export var static_color := Color(1.0, 0.75, 0.35)
+@export var flash_color := Color(0.6, 0.95, 1.0)
+
+var _emitters: Array[GPUParticles3D] = []
+var _lights: Array[OmniLight3D] = []
+var _light_timers: PackedFloat32Array
+var _next := 0
+var _next_light := 0
+var spawned := 0
+
+
+func _ready() -> void:
+	var relay := get_node_or_null(relay_path)
+	if relay:
+		relay.connect("Impact", _on_impact)
+	else:
+		push_warning("ImpactVfx: no relay at %s" % relay_path)
+	for i in POOL_SIZE:
+		_emitters.append(_make_emitter())
+	_light_timers.resize(LIGHT_POOL_SIZE)
+	for i in LIGHT_POOL_SIZE:
+		var light := OmniLight3D.new()
+		light.light_color = flash_color
+		light.omni_range = 4.0
+		light.light_energy = 0.0
+		light.shadow_enabled = false
+		add_child(light)
+		_lights.append(light)
+
+
+func _make_emitter() -> GPUParticles3D:
+	var mat := ParticleProcessMaterial.new()
+	mat.direction = Vector3.UP
+	mat.spread = 40.0
+	mat.initial_velocity_min = 3.0
+	mat.initial_velocity_max = 9.0
+	mat.gravity = Vector3(0, -14, 0)
+	mat.scale_min = 0.5
+	mat.scale_max = 1.2
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.12, 0.12, 0.12)
+	var draw_mat := StandardMaterial3D.new()
+	draw_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	draw_mat.vertex_color_use_as_albedo = true
+	mesh.material = draw_mat
+	var p := GPUParticles3D.new()
+	p.process_material = mat
+	p.draw_pass_1 = mesh
+	p.amount = 14
+	p.lifetime = 0.45
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.emitting = false
+	p.local_coords = false
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+	return p
+
+
+func _on_impact(position: Vector3, normal: Vector3, surface: int, _visual_id: int) -> void:
+	var p := _emitters[_next]
+	_next = (_next + 1) % POOL_SIZE
+	var up := normal.normalized() if normal.length_squared() > 0.01 else Vector3.UP
+	var side := Vector3.RIGHT if absf(up.dot(Vector3.RIGHT)) < 0.9 else Vector3.FORWARD
+	var x := side.cross(up).normalized()
+	var z := x.cross(up)
+	p.global_transform = Transform3D(Basis(x, up, z), position + up * 0.05)
+	(p.process_material as ParticleProcessMaterial).color = static_color if surface == 1 else terrain_color
+	p.restart()
+	p.emitting = true
+	spawned += 1
+
+	var light := _lights[_next_light]
+	_light_timers[_next_light] = FLASH_TIME
+	_next_light = (_next_light + 1) % LIGHT_POOL_SIZE
+	light.global_position = position + up * 0.4
+	light.light_energy = 2.0
+
+
+func _process(delta: float) -> void:
+	for i in LIGHT_POOL_SIZE:
+		if _light_timers[i] > 0.0:
+			_light_timers[i] -= delta
+			_lights[i].light_energy = maxf(0.0, _light_timers[i] / FLASH_TIME) * 2.0
+
+
+## Bursts currently playing (tests/debug).
+func active_bursts() -> int:
+	var n := 0
+	for p in _emitters:
+		if p.emitting:
+			n += 1
+	return n

@@ -112,6 +112,15 @@ public readonly record struct WeaponStats
 
     public bool LockOn { get; init; }
     public int MaxLocks { get; init; }
+
+    /// <summary>Maximum travel distance, m (projectile lifetime = Range / ProjectileSpeed).</summary>
+    public float Range { get; init; }
+
+    /// <summary>Gravity multiplier for the projectile (0 = flat; grenades &gt; 0).</summary>
+    public float GravityFactor { get; init; }
+
+    /// <summary>Which projectile visual the renderer uses (0 = player tracer).</summary>
+    public byte VisualId { get; init; }
 }
 
 /// <summary>Global mech tunables shared by every assembly (from <c>data/rules/mech_rules.tres</c>).</summary>

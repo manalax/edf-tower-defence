@@ -2,6 +2,8 @@ namespace Bulwark.Mech;
 
 using System;
 using System.Collections.Generic;
+using Bulwark.Sim.Projectiles;
+using Godot;
 
 /// <summary>Host-side receiver of a pilot's validated movement intent.</summary>
 public interface IMechInputSink
@@ -11,6 +13,15 @@ public interface IMechInputSink
 
     /// <summary>Movement tunables (used by the host to validate aim limits).</summary>
     MechMovementStats Stats { get; }
+
+    /// <summary>The mech's world position (used by the host to sanity-check aim points).</summary>
+    Vector3 WorldPosition { get; }
+}
+
+/// <summary>A mech whose weapons the host steps once per sim tick.</summary>
+public interface IWeaponHost
+{
+    void StepWeapons(float dt, ProjectilePool pool);
 }
 
 /// <summary>Which mech each peer pilots (host side). One mech per peer.</summary>
@@ -35,4 +46,29 @@ public sealed class MechRegistry
     }
 
     public bool TryGet(int peerId, out IMechInputSink mech) => _byPeer.TryGetValue(peerId, out mech!);
+
+    /// <summary>All registered mechs (struct enumerator; no allocation in foreach).</summary>
+    public Dictionary<int, IMechInputSink>.ValueCollection All => _byPeer.Values;
+}
+
+/// <summary>Host sim system that fires every mech's weapons once per tick (before projectiles move).</summary>
+public sealed class MechWeaponsSystem : Bulwark.Core.ISimTickable
+{
+    /// <summary>After commands (−1000), before projectiles (+100).</summary>
+    public const int TickOrder = 50;
+
+    private readonly MechRegistry _mechs;
+    private readonly ProjectilePool _pool;
+
+    public MechWeaponsSystem(MechRegistry mechs, ProjectilePool pool)
+    {
+        _mechs = mechs ?? throw new ArgumentNullException(nameof(mechs));
+        _pool = pool ?? throw new ArgumentNullException(nameof(pool));
+    }
+
+    public void SimTick(long tick, float dt)
+    {
+        foreach (var mech in _mechs.All)
+            if (mech is IWeaponHost host) host.StepWeapons(dt, _pool);
+    }
 }

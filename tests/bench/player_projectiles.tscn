@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/levels/greybox/greybox.tscn" id="1_greybox"]
+[ext_resource type="Script" path="res://src/Presentation/ProjectileRenderer.cs" id="2_renderer"]
+[ext_resource type="Script" path="res://tests/bench/PlayerProjectilesBench.cs" id="3_bench"]
+
+[node name="PlayerProjectilesBench" type="Node3D"]
+
+[node name="Greybox" parent="." instance=ExtResource("1_greybox")]
+
+[node name="ProjectileRenderer" type="Node3D" parent="."]
+script = ExtResource("2_renderer")
+
+[node name="Bench" type="Node" parent="."]
+script = ExtResource("3_bench")
