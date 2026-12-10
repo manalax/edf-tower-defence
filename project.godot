@@ -15,6 +15,10 @@ config/description="Co-op mech horde shooter with a tower-defence layer."
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 
+[autoload]
+
+Bootstrap="*res://src/Core/Bootstrap.cs"
+
 [dotnet]
 
 project/assembly_name="Bulwark"

@@ -13,8 +13,9 @@ Strategy: **single-player vertical slice first**, built on the host-authoritativ
 - [x] **F0.1 Project setup.** Godot 4.x .NET project, folder layout per ARCHITECTURE §2, `.gitignore`, git repo, `Bulwark` C# namespace, GdUnit4 installed.
   - AC: project opens and builds. An empty test runs headless. The pinned Godot version is recorded in CLAUDE.md.
   - Done 2026-12-10: Godot 4.7.2 .NET, net9.0. `project.godot`, `Bulwark.csproj`/`.sln`, `.runsettings`, `addons/gdUnit4` (v6.2.3), `tests/Core/SmokeTest.cs` (pure C# + `[RequireGodotRuntime]` test pass via `dotnet test`).
-- [ ] **F0.2 Core services.** `GameClock` (fixed 30 Hz sim tick + interpolation alpha), typed `EventBus`, service registry/bootstrap autoload.
+- [x] **F0.2 Core services.** `GameClock` (fixed 30 Hz sim tick + interpolation alpha), typed `EventBus`, service registry/bootstrap autoload.
   - AC: unit tests for the tick accumulator and event dispatch.
+  - Done 2026-12-10: `src/Core/{GameClock,EventBus,ServiceLocator,Bootstrap}.cs`, autoload `Bootstrap`; tests in `tests/Core/` (accumulator, hitch cap, alpha, ordering, dispatch, zero-alloc publish). Verified 60 ticks in 2 s in a running game.
 - [ ] **F0.3 Command pipeline + LoopbackTransport.** `INetTransport`, `LoopbackTransport`, command serialisation, host-side command dispatcher with validation hooks.
   - AC: a test sends a dummy command through loopback and the host handler receives and validates it.
 - [ ] **F0.4 Greybox test map.** Heightfield terrain (about 300×300 m), FOB placeholder, one spawn point, one build zone, a few static obstacles. Debug camera.
