@@ -35,6 +35,12 @@ public struct MechIntent
 
     /// <summary>Lock-cycle pressed (edge, consumed once).</summary>
     public bool CycleLock;
+
+    /// <summary>Shoulder trigger pressed (edge, consumed once).</summary>
+    public bool FireShoulder;
+
+    /// <summary>Reload pressed (edge, consumed once).</summary>
+    public bool Reload;
 }
 
 /// <summary>Dynamic movement state owned by the host's mech.</summary>

@@ -64,7 +64,7 @@ public partial class Bootstrap : Node
         Services.Register(targets);
         Services.Register(dummies);
         Clock.Register(dummies, DummyTargets.TickOrder);
-        var playerProjectiles = new PlayerProjectiles(world, Events);
+        var playerProjectiles = new PlayerProjectiles(world, Events, targets);
         Services.Register(playerProjectiles);
         Clock.Register(new MechWeaponsSystem(mechs, playerProjectiles.Pool), MechWeaponsSystem.TickOrder);
         Clock.Register(playerProjectiles.System, ProjectileSystem.TickOrder);

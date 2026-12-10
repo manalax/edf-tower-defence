@@ -124,6 +124,21 @@ public readonly record struct WeaponStats
 
     /// <summary>Seconds per multi-lock for lock-on weapons (FCS, F1.6).</summary>
     public float LockTimePerLock { get; init; }
+
+    /// <summary>Random cone half-angle for each shot, radians (F1.7).</summary>
+    public float Spread { get; init; }
+
+    /// <summary>Homing turn rate, rad/s (0 = unguided).</summary>
+    public float HomingTurnRate { get; init; }
+
+    /// <summary>Half-angle the salvo fans out at launch, radians.</summary>
+    public float LaunchSpread { get; init; }
+
+    /// <summary>Seconds between missiles in one salvo.</summary>
+    public float SalvoInterval { get; init; }
+
+    /// <summary>True if shots draw mech energy instead of using a magazine.</summary>
+    public bool IsEnergyWeapon => EnergyPerShot > 0f;
 }
 
 /// <summary>Global mech tunables shared by every assembly (from <c>data/rules/mech_rules.tres</c>).</summary>

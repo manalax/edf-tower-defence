@@ -105,15 +105,29 @@ public class PlayerInputCommandTest
         var mech = new FakeMech();
         rig.Mechs.Register(PeerIds.Host, mech);
         rig.Sender.Send(new PlayerInputCommand { Buttons = MechButtons.Boost | MechButtons.QuickBoost });
-        rig.Sender.Send(new PlayerInputCommand { Buttons = (MechButtons)0x80 }); // unknown bit
         rig.Tick();
 
         AssertThat(mech.Received.Count).IsEqual(1);
         AssertThat(mech.Received[0].Boost).IsTrue();
         AssertThat(mech.Received[0].QuickBoost).IsTrue();
         AssertThat(mech.Received[0].Jump).IsFalse();
-        AssertThat(rig.Rejected.Count).IsEqual(1);
-        AssertThat(rig.Rejected[0].Reason).IsEqual(RejectReason.InvalidArgument);
+        AssertThat(rig.Rejected.Count).IsEqual(0);
+    }
+
+    [TestCase]
+    public void ShoulderAndReloadBitsReachTheIntent()
+    {
+        var rig = new Rig();
+        var mech = new FakeMech();
+        rig.Mechs.Register(PeerIds.Host, mech);
+        rig.Sender.Send(new PlayerInputCommand { Buttons = MechButtons.FireShoulder | MechButtons.Reload });
+        rig.Tick();
+        AssertThat(mech.Received.Count).IsEqual(1);
+        AssertThat(mech.Received[0].FireShoulder).IsTrue();
+        AssertThat(mech.Received[0].Reload).IsTrue();
+        // All 8 button bits are now in use; the next button needs a wider field (see ARCHITECTURE §12).
+        AssertThat((int)(MechButtons.Jump | MechButtons.Boost | MechButtons.QuickBoost | MechButtons.FireRight
+            | MechButtons.FireLeft | MechButtons.CycleLock | MechButtons.FireShoulder | MechButtons.Reload)).IsEqual(0xFF);
     }
 
     [TestCase]

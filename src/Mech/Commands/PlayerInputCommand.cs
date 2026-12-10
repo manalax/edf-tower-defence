@@ -28,6 +28,12 @@ public enum MechButtons : byte
 
     /// <summary>Lock-cycle was pressed at least once since the previous command (FCS, F1.6).</summary>
     CycleLock = 1 << 5,
+
+    /// <summary>Shoulder trigger was pressed at least once since the previous command (salvo, F1.7).</summary>
+    FireShoulder = 1 << 6,
+
+    /// <summary>Reload was pressed at least once since the previous command (F1.7). Last free bit of the byte.</summary>
+    Reload = 1 << 7,
 }
 
 /// <summary>

@@ -20,3 +20,4 @@ MaxLocks = 0
 Range = 450.0
 GravityFactor = 0.0
 VisualId = 0
+SpreadDegrees = 0.6

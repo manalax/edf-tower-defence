@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using Bulwark.Core;
 using Bulwark.Sim.Projectiles;
+using Bulwark.Sim.Targets;
 using Bulwark.Sim.World;
 using GdUnit4;
 using Godot;
@@ -185,6 +186,94 @@ public class ProjectileSystemTest
         rig.Ticks(30);
         AssertThat(GC.GetAllocatedBytesForCurrentThread() - before).IsEqual(0L);
         AssertThat(rig.Pool.Count).IsEqual(1000);
+    }
+
+    private sealed class HomingRig
+    {
+        public readonly ProjectilePool Pool = new(64);
+        public readonly DummyTargets Dummies = new();
+        public readonly TargetRegistry Targets = new();
+        public readonly EventBus Events = new();
+        public readonly List<ProjectileImpact> Impacts = new();
+        public readonly ProjectileSystem System;
+
+        public HomingRig()
+        {
+            Targets.Add(Dummies);
+            System = new ProjectileSystem(Pool, new SimWorld(), Events, targets: Targets);
+            Events.Subscribe((in ProjectileImpact e) => Impacts.Add(e));
+        }
+
+        public int Missile(Vector3 pos, Vector3 vel, int target, float turnRate = 4f) => Pool.Spawn(new ProjectileSpawn
+        {
+            Position = pos, Velocity = vel, Lifetime = 10f, HomingTargetId = target, TurnRate = turnRate, ProximityRadius = 1.5f, Damage = 300f,
+        });
+
+        public void Ticks(int n)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                Dummies.Step(Dt);
+                System.Step(Dt);
+            }
+        }
+    }
+
+    [TestCase]
+    public void HomingMissileTurnsAtMostTurnRateAndProximityHits()
+    {
+        var rig = new HomingRig();
+        int d = rig.Dummies.Add(new Vector3(60, 0, -60));
+        int s = rig.Missile(Vector3.Zero, new Vector3(0, 0, -120), DummyTargets.IdOf(d)); // launched 45° off
+        var prev = rig.Pool.Velocity[s].Normalized();
+        for (int k = 0; k < 120 && rig.Impacts.Count == 0; k++)
+        {
+            rig.Ticks(1);
+            if (!rig.Pool.IsAlive(s)) break;
+            var v = rig.Pool.Velocity[s];
+            AssertThat(v.Length()).IsEqualApprox(120f, 1e-2f); // speed preserved
+            float turned = MathF.Acos(Math.Clamp(v.Normalized().Dot(prev), -1f, 1f));
+            AssertThat(turned).IsLessEqual(4f * Dt + 1e-4f);
+            prev = v.Normalized();
+        }
+        AssertThat(rig.Impacts.Count).IsEqual(1);
+        AssertThat(rig.Impacts[0].Surface).IsEqual(ImpactSurface.Target);
+        AssertThat(rig.Impacts[0].Position.DistanceTo(rig.Dummies.Position[d])).IsLessEqual(1.5f + 1.2f + 1e-3f);
+        AssertThat(rig.Impacts[0].Damage).IsEqual(300f);
+    }
+
+    [TestCase]
+    public void HomingMissileCatchesAMovingTarget()
+    {
+        var rig = new HomingRig();
+        int d = rig.Dummies.Add(new Vector3(0, 0, -100), Vector3.Right, speed: 10f, halfSpan: 40f);
+        rig.Missile(Vector3.Zero, new Vector3(0, 0, -120), DummyTargets.IdOf(d));
+        rig.Ticks(90);
+        AssertThat(rig.Impacts.Count).IsEqual(1);
+        AssertThat(rig.Impacts[0].Surface).IsEqual(ImpactSurface.Target);
+    }
+
+    [TestCase]
+    public void LostTargetMeansStraightFlightAndUnguidedIgnoresTargets()
+    {
+        var rig = new HomingRig();
+        rig.Dummies.Add(new Vector3(0, 0, -50));
+        int lost = rig.Missile(Vector3.Zero, new Vector3(120, 0, 0), target: 12345); // no such target
+        int unguided = rig.Missile(new Vector3(0, 0, -40), new Vector3(0, 0, -120), target: 0); // passes right through the dummy
+        rig.Ticks(5);
+        AssertThat(rig.Pool.Velocity[lost] == new Vector3(120, 0, 0)).IsTrue();
+        AssertThat(rig.Pool.IsAlive(unguided)).IsTrue();
+        AssertThat(rig.Impacts.Count).IsEqual(0);
+    }
+
+    [TestCase]
+    public void RotateTowardLimitsTheAngle()
+    {
+        var r = Ballistics.RotateToward(Vector3.Forward, Vector3.Right, 0.1f);
+        AssertThat(MathF.Acos(r.Dot(Vector3.Forward))).IsEqualApprox(0.1f, 1e-4f);
+        AssertThat(r.X).IsGreater(0f); // turned toward +X
+        AssertThat(Ballistics.RotateToward(Vector3.Forward, Vector3.Back, 0.1f).Length()).IsEqualApprox(1f, 1e-5f); // opposite: still unit
+        AssertThat(Ballistics.RotateToward(Vector3.Forward, Vector3.Right, 3f) == Vector3.Right).IsTrue();
     }
 
     [TestCase]

@@ -3,6 +3,7 @@ namespace Bulwark.Sim.Projectiles;
 using System;
 using System.Diagnostics;
 using Bulwark.Core;
+using Bulwark.Sim.Targets;
 using Bulwark.Sim.World;
 using Godot;
 
@@ -10,6 +11,9 @@ public enum ImpactSurface : byte
 {
     Terrain = 0,
     Static = 1,
+
+    /// <summary>A lock target (homing proximity fuse; direct target hits arrive with enemies in F2.5).</summary>
+    Target = 2,
 }
 
 /// <summary>Published when a projectile hits the world. Presentation spawns hit VFX from it.</summary>
@@ -30,9 +34,12 @@ public sealed class ProjectileSystem : ISimTickable
 
     private readonly EventBus? _events;
     private readonly SimWorld _world;
+    private readonly TargetRegistry? _targets;
 
-    public ProjectileSystem(ProjectilePool pool, SimWorld world, EventBus? events, bool collideWithStatics = true, float gravity = DefaultGravity)
+    public ProjectileSystem(ProjectilePool pool, SimWorld world, EventBus? events, bool collideWithStatics = true,
+        float gravity = DefaultGravity, TargetRegistry? targets = null)
     {
+        _targets = targets;
         Pool = pool ?? throw new ArgumentNullException(nameof(pool));
         _world = world ?? throw new ArgumentNullException(nameof(world));
         _events = events;
@@ -71,6 +78,24 @@ public sealed class ProjectileSystem : ISimTickable
             pool.FirstStep[s] = 0f;
             var from = pool.Position[s];
             var vel = pool.Velocity[s];
+
+            // Homing: steer toward the target's intercept point at no more than TurnRate.
+            bool homing = false;
+            LockCandidate target = default;
+            int homingId = pool.HomingTargetId[s];
+            if (homingId != 0 && _targets is not null && _targets.TryGetById(homingId, out target))
+            {
+                homing = true;
+                float speed = vel.Length();
+                if (speed > 1e-4f)
+                {
+                    var aim = Ballistics.InterceptPoint(from, target.Position, target.Velocity, speed);
+                    var desired = aim - from;
+                    if (desired.LengthSquared() > 1e-6f)
+                        vel = Ballistics.RotateToward(vel / speed, desired.Normalized(), pool.TurnRate[s] * step) * speed;
+                }
+            }
+
             vel.Y -= Gravity * pool.GravityFactor[s] * step;
             var to = from + vel * step;
             pool.PrevPosition[s] = from;
@@ -98,6 +123,24 @@ public sealed class ProjectileSystem : ISimTickable
                     hitPoint = sp;
                     hitNormal = sn;
                     surface = ImpactSurface.Static;
+                }
+            }
+
+            // Proximity fuse on the homing target (only if it comes before any world hit).
+            if (homing)
+            {
+                var seg = to - from;
+                float len2 = seg.LengthSquared();
+                float ct = len2 > 0f ? Math.Clamp((target.Position - from).Dot(seg) / len2, 0f, 1f) : 0f;
+                var closest = from + seg * ct;
+                float fuse = pool.ProximityRadius[s] + target.Radius;
+                if (ct < bestT && closest.DistanceSquaredTo(target.Position) <= fuse * fuse)
+                {
+                    bestT = ct;
+                    hitPoint = closest;
+                    var away = closest - target.Position;
+                    hitNormal = away.LengthSquared() > 1e-6f ? away.Normalized() : -vel.Normalized();
+                    surface = ImpactSurface.Target;
                 }
             }
 

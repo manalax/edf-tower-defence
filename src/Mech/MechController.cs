@@ -1,5 +1,6 @@
 namespace Bulwark.Mech;
 
+using System;
 using System.Collections.Generic;
 using Bulwark.Core;
 using Bulwark.Data;
@@ -25,6 +26,9 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
 
     /// <summary>Right-arm muzzle relative to the mech origin, facing −Z (left arm is mirrored in X).</summary>
     public static readonly Vector3 RightArmMuzzleOffset = new(1.3f, 2.6f, -0.8f);
+
+    /// <summary>Shoulder launcher relative to the mech origin, facing −Z.</summary>
+    public static readonly Vector3 ShoulderMuzzleOffset = new(0.9f, 3.4f, 0.3f);
 
     /// <summary>The peer piloting this mech.</summary>
     [Export] public int PeerId { get; set; } = PeerIds.Host;
@@ -73,6 +77,9 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
     private TargetRegistry? _targets;
     private SimWorld? _world;
     private bool _cycleLockRequested;
+    private bool _fireShoulderRequested;
+    private bool _reloadRequested;
+    private readonly DebugStat?[] _ammoStats = new DebugStat?[3];
     private DebugStat? _primaryStat;
     private DebugStat? _locksStat;
     private DebugStat? _inBoxStat;
@@ -142,6 +149,9 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
             _primaryStat = stats.GetOrAdd(category, "lock primary");
             _locksStat = stats.GetOrAdd(category, "missile locks");
             _inBoxStat = stats.GetOrAdd(category, "in lock box");
+            _ammoStats[0] = stats.GetOrAdd(category, "ammo R (-1 reload)");
+            _ammoStats[1] = stats.GetOrAdd(category, "ammo L (-1 reload)");
+            _ammoStats[2] = stats.GetOrAdd(category, "ammo S (-1 reload)");
             if (Assembly is not null)
             {
                 _loadStat.Value = Assembly.LoadRatio * 100f;
@@ -163,6 +173,8 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
         _jumpRequested |= intent.Jump;
         _quickBoostRequested |= intent.QuickBoost;
         _cycleLockRequested |= intent.CycleLock;
+        _fireShoulderRequested |= intent.FireShoulder;
+        _reloadRequested |= intent.Reload;
     }
 
     public override void _PhysicsProcess(double delta)
@@ -214,7 +226,7 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
         Launched = Assembly.CanLaunch;
         Stats = Assembly.Movement;
         EnergyStats = Assembly.Energy;
-        _weapons = new MechWeapons(Assembly.RightArm, Assembly.LeftArm);
+        _weapons = new MechWeapons(Assembly.RightArm, Assembly.LeftArm, Assembly.Shoulder, seed: (uint)(PeerId * 2654435761u + 1u));
         _fcs = new MechFcs(Assembly.Body.LockBoxSize, Assembly.Body.LockRange, Assembly.Body.MaxLocks, Assembly.Shoulder);
         if (HeadCamera is { } head) head.Position = Assembly.Body.HeadCameraOffset;
     }
@@ -258,11 +270,18 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
             AimForward = Basis.FromEuler(new Vector3(_intent.AimPitch, _intent.AimYaw, 0f)) * Vector3.Forward,
             RightMuzzle = GlobalPosition + basis * right,
             LeftMuzzle = GlobalPosition + basis * left,
+            ShoulderMuzzle = GlobalPosition + basis * ShoulderMuzzleOffset,
+            FireShoulder = _fireShoulderRequested,
+            Reload = _reloadRequested,
             HasLockTarget = hasLock,
             LockTargetPosition = lockTarget.Position,
             LockTargetVelocity = lockTarget.Velocity,
         };
-        _weapons.Step(input, dt, pool, PeerId);
+        _fireShoulderRequested = false;
+        _reloadRequested = false;
+        _weapons.Step(input, dt, pool, PeerId, ref _energy, EnergyStats, _fcs);
+        for (int i = 0; i < 3; i++)
+            if (_ammoStats[i] is { } stat) stat.Value = IsReloading(i) ? -1 : GetAmmo(i);
     }
 
     private static string? NullIfEmpty(string s) => string.IsNullOrEmpty(s) ? null : s;
@@ -302,6 +321,22 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
     public int GetLocksOn(int targetId) => _fcs?.LocksOn(targetId) ?? 0;
 
     public int GetMaxLocks() => _fcs?.MaxLocks ?? 0;
+
+    // Weapon state for GDScript HUD (F1.8). Slot 0 = right arm, 1 = left arm, 2 = shoulder.
+
+    public bool HasWeapon(int slot) => _weapons?.Weapon((WeaponSlot)slot) is not null;
+
+    public string GetWeaponId(int slot) => _weapons?.Weapon((WeaponSlot)slot)?.Id ?? "";
+
+    public int GetAmmo(int slot) => _weapons?.Ammo((WeaponSlot)slot) ?? 0;
+
+    public int GetMagazineSize(int slot) => _weapons?.MagazineSize((WeaponSlot)slot) ?? 0;
+
+    public bool IsReloading(int slot) => _weapons?.IsReloading((WeaponSlot)slot) ?? false;
+
+    public float GetReloadProgress(int slot) => _weapons?.ReloadProgress((WeaponSlot)slot) ?? 1f;
+
+    public bool IsEnergyWeapon(int slot) => _weapons?.Weapon((WeaponSlot)slot)?.IsEnergyWeapon ?? false;
 
     /// <summary>Lock box half-angle, radians (box drawn on screen in F1.8).</summary>
     public float GetLockBoxHalfAngle() => _fcs?.HalfAngle ?? 0f;

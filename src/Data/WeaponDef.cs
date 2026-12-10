@@ -37,6 +37,16 @@ public partial class WeaponDef : DefBase
     /// <summary>Seconds per multi-lock while targets are in the lock box.</summary>
     [Export] public float LockTimePerLock { get; set; }
 
+    [ExportGroup("Accuracy & guidance")]
+    /// <summary>Random cone half-angle per shot, degrees.</summary>
+    [Export] public float SpreadDegrees { get; set; }
+    /// <summary>Homing turn rate, degrees/s (0 = unguided).</summary>
+    [Export] public float HomingTurnRateDegrees { get; set; }
+    /// <summary>How far a salvo fans out at launch, degrees.</summary>
+    [Export] public float LaunchSpreadDegrees { get; set; }
+    /// <summary>Seconds between missiles in a salvo.</summary>
+    [Export] public float SalvoInterval { get; set; }
+
     public WeaponStats ToStats() => new()
     {
         Id = Id,
@@ -55,6 +65,10 @@ public partial class WeaponDef : DefBase
         GravityFactor = GravityFactor,
         VisualId = (byte)VisualId,
         LockTimePerLock = LockTimePerLock,
+        Spread = Mathf.DegToRad(SpreadDegrees),
+        HomingTurnRate = Mathf.DegToRad(HomingTurnRateDegrees),
+        LaunchSpread = Mathf.DegToRad(LaunchSpreadDegrees),
+        SalvoInterval = SalvoInterval,
     };
 
     protected override void ValidateFields(List<string> p)
@@ -70,6 +84,12 @@ public partial class WeaponDef : DefBase
         NonNegative(p, nameof(EnergyPerShot), EnergyPerShot);
         if (LockOn && MaxLocks < 1) p.Add("Lock-on weapons need MaxLocks >= 1.");
         if (LockOn && !(LockTimePerLock > 0f)) p.Add("Lock-on weapons need LockTimePerLock > 0.");
+        if (LockOn && !(HomingTurnRateDegrees > 0f)) p.Add("Lock-on weapons need HomingTurnRateDegrees > 0.");
+        if (DamageType == DamageType.Energy && MagazineSize < 1 && !(EnergyPerShot > 0f)) p.Add("Energy weapons without a magazine need EnergyPerShot > 0.");
+        if (SpreadDegrees is < 0f or > 45f) p.Add("SpreadDegrees must be in 0..45.");
+        NonNegative(p, nameof(HomingTurnRateDegrees), HomingTurnRateDegrees);
+        NonNegative(p, nameof(LaunchSpreadDegrees), LaunchSpreadDegrees);
+        NonNegative(p, nameof(SalvoInterval), SalvoInterval);
         Positive(p, nameof(Range), Range);
         NonNegative(p, nameof(GravityFactor), GravityFactor);
         if (VisualId is < 0 or > 255) p.Add("VisualId must be 0..255.");

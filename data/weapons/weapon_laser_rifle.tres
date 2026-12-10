@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://src/Data/WeaponDef.cs" id="1_weapon"]
+
+[resource]
+script = ExtResource("1_weapon")
+Id = "weapon.laser_rifle"
+DisplayName = "LR-5 Lance"
+Slots = 3
+Weight = 700.0
+DamageType = 1
+Damage = 380.0
+RoundsPerMinute = 120.0
+MagazineSize = 0
+ReloadSeconds = 0.0
+ProjectileSpeed = 900.0
+EnergyPerShot = 120.0
+LockOn = false
+MaxLocks = 0
+Range = 500.0
+GravityFactor = 0.0
+VisualId = 2
+SpreadDegrees = 0.0

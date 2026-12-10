@@ -27,7 +27,7 @@ public class DefCatalogTest
         foreach (var id in ids) AssertThat(catalog.TryGet<DefBase>(id, out _)).OverrideFailureMessage($"missing {id}").IsTrue();
         AssertThat(catalog.All<LegsDef>().Count()).IsEqual(2);
         AssertThat(catalog.All<BodyDef>().Count()).IsEqual(1);
-        AssertThat(catalog.All<WeaponDef>().Count()).IsEqual(2);
+        AssertThat(catalog.All<WeaponDef>().Count()).IsEqual(4);
     }
 
     [TestCase]
@@ -64,6 +64,27 @@ public class DefCatalogTest
         var bad = catalog.Assemble(MechLoadout.Default with { ShoulderId = "weapon.assault_rifle", RightArmId = "weapon.multi_missile" });
         AssertThat(bad.CanLaunch).IsFalse();
         AssertThat(bad.Problems.Count).IsEqual(2);
+    }
+
+    [TestCase]
+    public void NewWeaponsAndSandboxLoadout()
+    {
+        var catalog = Load();
+        var laser = catalog.Get<WeaponDef>("weapon.laser_rifle").ToStats();
+        AssertThat(laser.IsEnergyWeapon).IsTrue();
+        AssertThat(laser.MagazineSize).IsEqual(0);
+        AssertThat(laser.DamageType).IsEqual(DamageType.Energy);
+        var mg = catalog.Get<WeaponDef>("weapon.machine_gun").ToStats();
+        AssertThat(mg.RoundsPerMinute).IsEqual(1200f);
+        AssertThat(mg.Spread).IsGreater(0f);
+        var missile = catalog.Get<WeaponDef>("weapon.multi_missile").ToStats();
+        AssertThat(missile.HomingTurnRate).IsGreater(0f);
+        AssertThat(missile.SalvoInterval).IsGreater(0f);
+
+        var sandbox = catalog.Assemble(MechLoadout.Default with { LeftArmId = "weapon.machine_gun" });
+        AssertThat(sandbox.CanLaunch).IsTrue();
+        AssertThat(sandbox.LoadRatio).IsEqualApprox(4250f / 6000f, 1e-4f);
+        AssertThat(sandbox.Movement.MaxSpeed).IsEqualApprox(13f * (1f - 0.5f * 4250f / 6000f), 1e-3f);
     }
 
     [TestCase]

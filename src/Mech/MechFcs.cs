@@ -1,6 +1,7 @@
 namespace Bulwark.Mech;
 
 using System;
+using Bulwark.Sim.Projectiles;
 using Bulwark.Sim.Targets;
 using Bulwark.Sim.World;
 using Godot;
@@ -330,30 +331,7 @@ public sealed class MechFcs
         return false;
     }
 
-    /// <summary>
-    /// Where a projectile fired now from <paramref name="shooter"/> at <paramref name="speed"/> meets a target
-    /// moving at constant velocity: smallest positive t with |P + V·t − S| = s·t. Unreachable → current position.
-    /// </summary>
-    public static Vector3 InterceptPoint(Vector3 shooter, Vector3 targetPos, Vector3 targetVel, float speed)
-    {
-        var d = targetPos - shooter;
-        float a = targetVel.Dot(targetVel) - speed * speed;
-        float b = 2f * d.Dot(targetVel);
-        float c = d.Dot(d);
-        float t;
-        if (MathF.Abs(a) < 1e-6f)
-        {
-            if (MathF.Abs(b) < 1e-6f) return targetPos;
-            t = -c / b;
-        }
-        else
-        {
-            float disc = b * b - 4f * a * c;
-            if (disc < 0f) return targetPos;
-            float sq = MathF.Sqrt(disc);
-            float t1 = (-b - sq) / (2f * a), t2 = (-b + sq) / (2f * a);
-            t = t1 > 0f && (t2 <= 0f || t1 < t2) ? t1 : t2;
-        }
-        return t > 0f ? targetPos + targetVel * t : targetPos;
-    }
+    /// <summary>Lead point for a constant-velocity target (see <see cref="Ballistics.InterceptPoint"/>).</summary>
+    public static Vector3 InterceptPoint(Vector3 shooter, Vector3 targetPos, Vector3 targetVel, float speed) =>
+        Ballistics.InterceptPoint(shooter, targetPos, targetVel, speed);
 }

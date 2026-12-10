@@ -11,6 +11,10 @@ const FLASH_TIME := 0.08
 @export var terrain_color := Color(0.62, 0.58, 0.5)
 @export var static_color := Color(1.0, 0.75, 0.35)
 @export var flash_color := Color(0.6, 0.95, 1.0)
+@export var explosion_color := Color(1.0, 0.85, 0.6)
+
+const SURFACE_TARGET := 2
+const VISUAL_MISSILE := 1
 
 var _emitters: Array[GPUParticles3D] = []
 var _lights: Array[OmniLight3D] = []
@@ -68,7 +72,8 @@ func _make_emitter() -> GPUParticles3D:
 	return p
 
 
-func _on_impact(position: Vector3, normal: Vector3, surface: int, _visual_id: int) -> void:
+func _on_impact(position: Vector3, normal: Vector3, surface: int, visual_id: int) -> void:
+	var explosion := surface == SURFACE_TARGET or visual_id == VISUAL_MISSILE
 	var p := _emitters[_next]
 	_next = (_next + 1) % POOL_SIZE
 	var up := normal.normalized() if normal.length_squared() > 0.01 else Vector3.UP
@@ -76,7 +81,21 @@ func _on_impact(position: Vector3, normal: Vector3, surface: int, _visual_id: in
 	var x := side.cross(up).normalized()
 	var z := x.cross(up)
 	p.global_transform = Transform3D(Basis(x, up, z), position + up * 0.05)
-	(p.process_material as ParticleProcessMaterial).color = static_color if surface == 1 else terrain_color
+	var mat := p.process_material as ParticleProcessMaterial
+	if explosion:
+		mat.color = explosion_color
+		mat.spread = 180.0
+		mat.initial_velocity_min = 6.0
+		mat.initial_velocity_max = 16.0
+		p.amount_ratio = 1.0
+		p.scale = Vector3.ONE * 2.5
+	else:
+		mat.color = static_color if surface == 1 else terrain_color
+		mat.spread = 40.0
+		mat.initial_velocity_min = 3.0
+		mat.initial_velocity_max = 9.0
+		p.amount_ratio = 1.0
+		p.scale = Vector3.ONE
 	p.restart()
 	p.emitting = true
 	spawned += 1
@@ -85,14 +104,16 @@ func _on_impact(position: Vector3, normal: Vector3, surface: int, _visual_id: in
 	_light_timers[_next_light] = FLASH_TIME
 	_next_light = (_next_light + 1) % LIGHT_POOL_SIZE
 	light.global_position = position + up * 0.4
-	light.light_energy = 2.0
+	light.light_energy = 6.0 if explosion else 2.0
+	light.omni_range = 12.0 if explosion else 4.0
+	light.light_color = explosion_color if explosion else flash_color
 
 
 func _process(delta: float) -> void:
 	for i in LIGHT_POOL_SIZE:
 		if _light_timers[i] > 0.0:
 			_light_timers[i] -= delta
-			_lights[i].light_energy = maxf(0.0, _light_timers[i] / FLASH_TIME) * 2.0
+			_lights[i].light_energy *= maxf(0.0, _light_timers[i] / (_light_timers[i] + delta))
 
 
 ## Bursts currently playing (tests/debug).

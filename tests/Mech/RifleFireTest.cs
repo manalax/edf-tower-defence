@@ -70,7 +70,8 @@ public class RifleFireTest
             foreach (var hit in impacts)
             {
                 AssertThat(hit.Surface).IsEqual(ImpactSurface.Terrain);
-                AssertThat(hit.Position.DistanceTo(aim)).IsLess(1.5f);
+                // 0.6° spread on a ~4° grazing shot moves the landing point up to ~2.5 m along the line of fire.
+                AssertThat(hit.Position.DistanceTo(aim)).IsLess(3f);
                 AssertThat(MathF.Abs(hit.Position.Y - hf.Sample(hit.Position.X, hit.Position.Z))).IsLess(0.1f);
                 AssertThat(hit.OwnerId).IsEqual(mech.PeerId);
             }

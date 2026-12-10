@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://src/Data/WeaponDef.cs" id="1_weapon"]
+
+[resource]
+script = ExtResource("1_weapon")
+Id = "weapon.machine_gun"
+DisplayName = "MG-12 Hailstorm"
+Slots = 3
+Weight = 650.0
+DamageType = 0
+Damage = 45.0
+RoundsPerMinute = 1200.0
+MagazineSize = 150
+ReloadSeconds = 3.5
+ProjectileSpeed = 380.0
+EnergyPerShot = 0.0
+LockOn = false
+MaxLocks = 0
+Range = 350.0
+GravityFactor = 0.0
+VisualId = 0
+SpreadDegrees = 2.5

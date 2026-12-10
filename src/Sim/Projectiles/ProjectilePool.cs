@@ -26,6 +26,15 @@ public struct ProjectileSpawn
     /// muzzle-to-first-position segment is still collision-tested.
     /// </summary>
     public float FirstStep;
+
+    /// <summary>Lock target to home on (0 = unguided; target IDs are never 0).</summary>
+    public int HomingTargetId;
+
+    /// <summary>Max steering, rad/s (homing only).</summary>
+    public float TurnRate;
+
+    /// <summary>Proximity-fuse radius around the homing target, m (added to the target's radius).</summary>
+    public float ProximityRadius;
 }
 
 /// <summary>
@@ -45,6 +54,9 @@ public sealed class ProjectilePool
     public readonly byte[] VisualId;
     public readonly int[] OwnerId;
     public readonly float[] FirstStep;
+    public readonly int[] HomingTargetId;
+    public readonly float[] TurnRate;
+    public readonly float[] ProximityRadius;
 
     private readonly int[] _active;      // dense list of live slot indices
     private readonly int[] _activeIndex; // slot -> position in _active, or -1
@@ -65,6 +77,9 @@ public sealed class ProjectilePool
         VisualId = new byte[capacity];
         OwnerId = new int[capacity];
         FirstStep = new float[capacity];
+        HomingTargetId = new int[capacity];
+        TurnRate = new float[capacity];
+        ProximityRadius = new float[capacity];
         _active = new int[capacity];
         _activeIndex = new int[capacity];
         _free = new int[capacity];
@@ -103,6 +118,9 @@ public sealed class ProjectilePool
         VisualId[slot] = s.VisualId;
         OwnerId[slot] = s.OwnerId;
         FirstStep[slot] = s.FirstStep;
+        HomingTargetId[slot] = s.HomingTargetId;
+        TurnRate[slot] = s.TurnRate;
+        ProximityRadius[slot] = s.ProximityRadius;
         _activeIndex[slot] = Count;
         _active[Count++] = slot;
         return slot;

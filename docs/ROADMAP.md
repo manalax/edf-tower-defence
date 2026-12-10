@@ -44,7 +44,8 @@ Strategy: **single-player vertical slice first**, built on the host-authoritativ
 - [x] **F1.6 FCS & lock-on.** Lock box, soft-lock aim correction with lead prediction, lock cycling, multi-lock accumulation for missiles.
   - AC: a static and a moving dummy target can be soft-locked. The missile gets N locks over time.
   - Done 2026-12-11: `src/Mech/MechFcs.cs` (host-side, owner decision), `src/Sim/Targets/{TargetRegistry,DummyTargets}.cs`, soft-lock lead in `MechWeapons`, `CycleLock` bit (Tab / R3), `src/Presentation/TrainingRange.cs` (dummy tint + lock pips). Tests: `MechFcsTest`, `DummyTargetsTest`, AC `tests/Mech/LockOnTest.cs` (static + moving soft-lock, lead, cycle, 4 missile locks in ≈1.2 s).
-- [ ] **F1.7 Weapons pass 1.** Assault Rifle, Machine Gun, Multi-Missile (homing). Magazine/reload, energy weapons hooked to energy.
+- [x] **F1.7 Weapons pass 1.** Assault Rifle, Machine Gun, Multi-Missile (homing). Magazine/reload, energy weapons hooked to energy.
+  - Done 2026-12-11: per-slot `MechWeapons` (magazines, reload, energy cost, spread, missile salvos), homing + proximity fuse in `ProjectileSystem` (`Ballistics`), per-visual `ProjectileRenderer`, explosion VFX; `weapon_machine_gun.tres`, `weapon_laser_rifle.tres` (energy; shipped early per owner); `FireShoulder`/`Reload` bits (F / RB, R / X). Sandbox mech: rifle + MG + missiles. Tests: `WeaponMechanicsTest`, homing tests, `WeaponsPassTest` (MG 20/s + reload, 4-missile salvo all hit the dummy, laser stops at redline). Bench unchanged (2,000 live: 1.26 ms median).
 - [ ] **F1.8 HUD v1.** AP, energy, weapons/ammo, lock box, crosshair (GDScript UI).
 
 ## M2 — The Swarm

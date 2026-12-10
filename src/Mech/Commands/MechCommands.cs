@@ -14,7 +14,7 @@ public static class MechCommands
     public const float MaxAimDistance = 2000f;
 
     private const MechButtons KnownButtons = MechButtons.Jump | MechButtons.Boost | MechButtons.QuickBoost
-        | MechButtons.FireRight | MechButtons.FireLeft | MechButtons.CycleLock;
+        | MechButtons.FireRight | MechButtons.FireLeft | MechButtons.CycleLock | MechButtons.FireShoulder | MechButtons.Reload;
 
     public static void Register(CommandDispatcher dispatcher, MechRegistry mechs)
     {
@@ -36,6 +36,8 @@ public static class MechCommands
                 FireRight = (cmd.Buttons & MechButtons.FireRight) != 0,
                 FireLeft = (cmd.Buttons & MechButtons.FireLeft) != 0,
                 CycleLock = (cmd.Buttons & MechButtons.CycleLock) != 0,
+                FireShoulder = (cmd.Buttons & MechButtons.FireShoulder) != 0,
+                Reload = (cmd.Buttons & MechButtons.Reload) != 0,
                 AimPoint = cmd.AimPoint,
             };
             mech.SetIntent(intent);

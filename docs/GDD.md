@@ -432,6 +432,7 @@ Agreed with the owner during the design interview (2026-12-10):
 - Boost uses two buttons: hold Boost for sustained boost, a separate Quick Boost button to dash. Agreed 2026-12-10 during F1.2.
 - Load = body + weapons; leg weight does not count against its own load capacity (Total Weight still includes the legs). Agreed 2026-12-10 during F1.4.
 - The weight penalty scales ground/boost top speed, both accelerations and turn rate; not quick-boost, jump, lift or deceleration. Agreed 2026-12-10 during F1.4.
+- Default bindings: shoulder weapon F / RB, reload R / X (plus automatic reload on empty). Firing the multi-missile with no locks dumb-fires one unguided missile; with locks, one homing missile per lock. The Laser Rifle ships early (F1.7) without pierce (pierce stays F8.2). Agreed 2026-12-11 during F1.7.
 
 ---
 

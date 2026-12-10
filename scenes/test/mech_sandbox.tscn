@@ -15,6 +15,7 @@
 
 [node name="Mech" parent="." instance=ExtResource("2_mech")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 60)
+LeftArmId = "weapon.machine_gun"
 
 [node name="LocalMechInput" type="Node" parent="."]
 script = ExtResource("3_input")
