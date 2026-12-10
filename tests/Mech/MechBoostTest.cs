@@ -1,0 +1,137 @@
+namespace Bulwark.Tests.Mech;
+
+using System;
+using Bulwark.Mech;
+using GdUnit4;
+using Godot;
+using static GdUnit4.Assertions;
+
+/// <summary>F1.2: hold-boost, quick-boost and air lift, paid from energy (pure motor).</summary>
+[TestSuite]
+public class MechBoostTest
+{
+    private const float Dt = 1f / 60f;
+    private static readonly MechMovementStats Stats = MechMovementStats.Default;
+    private static readonly MechEnergyStats EStats = MechEnergyStats.Default;
+
+    private static float Speed(in MechMotorState s) => MathF.Sqrt(s.Velocity.X * s.Velocity.X + s.Velocity.Z * s.Velocity.Z);
+
+    private static void Run(ref MechMotorState s, ref MechEnergy e, MechIntent intent, float seconds, bool grounded = true)
+    {
+        int steps = (int)MathF.Round(seconds / Dt);
+        for (int i = 0; i < steps; i++) MechMotor.Step(ref s, ref e, intent, Stats, EStats, grounded, Dt);
+    }
+
+#pragma warning disable GdUnit0501 // Godot math structs only; no engine needed
+    [TestCase]
+    public void GroundBoostRaisesTopSpeedAndDrains()
+    {
+        var s = new MechMotorState();
+        var e = MechEnergy.Full(EStats);
+        Run(ref s, ref e, new MechIntent { Move = new Vector2(0, 1), Boost = true }, 1.0f);
+        AssertThat(Speed(s)).IsEqualApprox(Stats.BoostSpeed, 1e-3f);
+        AssertThat(s.Boosting).IsTrue();
+        AssertThat(e.Current).IsLess(EStats.Capacity - Stats.BoostDrain * 0.9f);
+    }
+
+    [TestCase]
+    public void BoostWithoutMoveInputOnGroundCostsNothing()
+    {
+        var s = new MechMotorState();
+        var e = MechEnergy.Full(EStats);
+        Run(ref s, ref e, new MechIntent { Boost = true }, 1.0f);
+        AssertThat(s.Boosting).IsFalse();
+        AssertThat(e.Current).IsEqual(EStats.Capacity);
+        AssertThat(Speed(s)).IsEqual(0f);
+    }
+
+    [TestCase]
+    public void RedlineEndsBoostAndSpeedFallsBackToNormal()
+    {
+        var s = new MechMotorState();
+        var e = MechEnergy.Full(EStats);
+        var boostForward = new MechIntent { Move = new Vector2(0, 1), Boost = true };
+        float secondsToEmpty = EStats.Capacity / Stats.BoostDrain;
+        Run(ref s, ref e, boostForward, secondsToEmpty + 0.1f);
+        AssertThat(e.Redlined).IsTrue();
+        AssertThat(s.Boosting).IsFalse();
+
+        Run(ref s, ref e, boostForward, 1.0f); // still holding boost, but locked out
+        AssertThat(Speed(s)).IsEqualApprox(Stats.MaxSpeed, 1e-3f);
+    }
+
+    [TestCase]
+    public void QuickBoostDashesInMoveDirectionOrForward()
+    {
+        var s = new MechMotorState();
+        var e = MechEnergy.Full(EStats);
+        MechMotor.Step(ref s, ref e, new MechIntent { Move = new Vector2(1, 0), QuickBoost = true }, Stats, EStats, true, Dt);
+        AssertThat(s.QuickBoosted).IsTrue();
+        AssertThat(s.Velocity.X).IsEqualApprox(Stats.QuickBoostSpeed, 1e-4f); // strafe right at yaw 0 = +X
+        AssertThat(e.Current).IsEqual(EStats.Capacity - Stats.QuickBoostCost);
+
+        s = new MechMotorState();
+        e = MechEnergy.Full(EStats);
+        MechMotor.Step(ref s, ref e, new MechIntent { QuickBoost = true }, Stats, EStats, true, Dt);
+        AssertThat(s.Velocity.Z).IsEqualApprox(-Stats.QuickBoostSpeed, 1e-4f); // forward = −Z
+    }
+
+    [TestCase]
+    public void QuickBoostRespectsCooldownAndRedline()
+    {
+        var s = new MechMotorState();
+        var e = MechEnergy.Full(EStats);
+        var dash = new MechIntent { QuickBoost = true };
+        MechMotor.Step(ref s, ref e, dash, Stats, EStats, true, Dt);
+        MechMotor.Step(ref s, ref e, dash, Stats, EStats, true, Dt);
+        AssertThat(s.QuickBoosted).IsFalse(); // on cooldown
+        AssertThat(e.Current).IsEqual(EStats.Capacity - Stats.QuickBoostCost);
+
+        Run(ref s, ref e, new MechIntent(), Stats.QuickBoostCooldown);
+        MechMotor.Step(ref s, ref e, dash, Stats, EStats, true, Dt);
+        AssertThat(s.QuickBoosted).IsTrue();
+
+        s = new MechMotorState();
+        var empty = new MechEnergy { Current = 0f, Redlined = true };
+        MechMotor.Step(ref s, ref empty, dash, Stats, EStats, true, Dt);
+        AssertThat(s.QuickBoosted).IsFalse();
+        AssertThat(Speed(s)).IsEqual(0f);
+    }
+
+    [TestCase]
+    public void DashBleedsBackToNormalSpeed()
+    {
+        var s = new MechMotorState();
+        var e = MechEnergy.Full(EStats);
+        MechMotor.Step(ref s, ref e, new MechIntent { Move = new Vector2(0, 1), QuickBoost = true }, Stats, EStats, true, Dt);
+        Run(ref s, ref e, new MechIntent { Move = new Vector2(0, 1) }, 0.2f);
+        AssertThat(Speed(s)).IsGreater(Stats.MaxSpeed); // still carrying the dash
+        Run(ref s, ref e, new MechIntent { Move = new Vector2(0, 1) }, 2f);
+        AssertThat(Speed(s)).IsEqualApprox(Stats.MaxSpeed, 1e-3f);
+    }
+
+    [TestCase]
+    public void AirBoostLiftsUntilRedline()
+    {
+        var s = new MechMotorState();
+        var e = MechEnergy.Full(EStats);
+        var lift = new MechIntent { Boost = true };
+        Run(ref s, ref e, lift, 1.0f, grounded: false);
+        AssertThat(s.Velocity.Y).IsEqualApprox(Stats.MaxLiftSpeed, 1e-3f); // climbing, capped
+        AssertThat(s.Boosting).IsTrue();
+
+        Run(ref s, ref e, lift, EStats.Capacity / Stats.LiftDrain, grounded: false);
+        AssertThat(e.Redlined).IsTrue();
+        AssertThat(s.Velocity.Y).IsLess(0f); // lift gone, falling
+    }
+
+    [TestCase]
+    public void LiftNeverSlowsAFasterRise()
+    {
+        var s = new MechMotorState { Velocity = new Vector3(0, Stats.JumpVelocity, 0) }; // 7 m/s > MaxLift 6
+        var e = MechEnergy.Full(EStats);
+        MechMotor.Step(ref s, ref e, new MechIntent { Boost = true }, Stats, EStats, false, Dt);
+        AssertThat(s.Velocity.Y).IsEqualApprox(Stats.JumpVelocity - Stats.Gravity * Dt, 1e-4f);
+    }
+#pragma warning restore GdUnit0501
+}

@@ -68,6 +68,40 @@ public class LocalMechInputTest
         AssertThat(input.SampleCommand(2).Buttons).IsEqual(MechButtons.Jump);
     }
 
+    [TestCase]
+    public async Task BoostIsHeldAndQuickBoostIsSentOnce()
+    {
+        var runner = ISceneRunner.Load(SandboxScene, autoFree: true);
+        var (root, _) = Find(runner);
+        var input = TakeOver(root);
+        await PhysicsFrames(root, 2);
+
+        runner.SimulateKeyPress(Key.Shift);
+        await runner.AwaitInputProcessed();
+        AssertThat(input.SampleCommand(1).Buttons).IsEqual(MechButtons.Boost);
+        AssertThat(input.SampleCommand(2).Buttons).IsEqual(MechButtons.Boost); // held → every tick
+        runner.SimulateKeyRelease(Key.Shift);
+        await runner.AwaitInputProcessed();
+        AssertThat(input.SampleCommand(3).Buttons).IsEqual(MechButtons.None);
+
+        runner.SimulateKeyPressed(Key.Q);
+        await runner.AwaitInputProcessed();
+        AssertThat(input.SampleCommand(4).Buttons).IsEqual(MechButtons.QuickBoost);
+        AssertThat(input.SampleCommand(5).Buttons).IsEqual(MechButtons.None); // latched once
+
+        // Gamepad: LB = boost (held), B = quick boost.
+        var viewport = root.GetViewport();
+        var lb = new InputEventJoypadButton { ButtonIndex = JoyButton.LeftShoulder, Pressed = true, Device = 0 };
+        Input.ParseInputEvent(lb); // action state for the held check
+        viewport.PushInput(new InputEventJoypadButton { ButtonIndex = JoyButton.B, Pressed = true, Device = 0 });
+        viewport.PushInput(new InputEventJoypadButton { ButtonIndex = JoyButton.B, Pressed = false, Device = 0 });
+        await runner.AwaitInputProcessed();
+        AssertThat(input.SampleCommand(6).Buttons).IsEqual(MechButtons.Boost | MechButtons.QuickBoost);
+        Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = JoyButton.LeftShoulder, Pressed = false, Device = 0 });
+        await runner.AwaitInputProcessed();
+        AssertThat(input.SampleCommand(7).Buttons).IsEqual(MechButtons.None);
+    }
+
     /// <summary>Stops the game's own per-tick sampling so only the test consumes latched presses.</summary>
     private static LocalMechInput TakeOver(Node root)
     {

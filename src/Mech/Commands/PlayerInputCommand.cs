@@ -12,6 +12,12 @@ public enum MechButtons : byte
 
     /// <summary>Jump was pressed at least once since the previous command.</summary>
     Jump = 1 << 0,
+
+    /// <summary>Boost is held (state, sent every tick while held).</summary>
+    Boost = 1 << 1,
+
+    /// <summary>Quick-boost was pressed at least once since the previous command.</summary>
+    QuickBoost = 1 << 2,
 }
 
 /// <summary>

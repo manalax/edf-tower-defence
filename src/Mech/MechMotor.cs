@@ -15,7 +15,14 @@ public struct MechIntent
     /// <summary>Aim pitch (rad, + looks up).</summary>
     public float AimPitch;
 
+    /// <summary>Jump pressed (edge, consumed once).</summary>
     public bool Jump;
+
+    /// <summary>Boost held.</summary>
+    public bool Boost;
+
+    /// <summary>Quick-boost pressed (edge, consumed once).</summary>
+    public bool QuickBoost;
 }
 
 /// <summary>Dynamic movement state owned by the host's mech.</summary>
@@ -23,47 +30,102 @@ public struct MechMotorState
 {
     public Vector3 Velocity;
     public float BodyYaw;
+    public float QuickBoostCooldownLeft;
+
+    /// <summary>Hold-boost was active (and paid for) during the last step.</summary>
+    public bool Boosting;
+
+    /// <summary>A quick-boost fired during the last step.</summary>
+    public bool QuickBoosted;
 }
 
 /// <summary>
 /// Pure movement model for a mech (GDD §3.1/§3.4): inertia, a body turn-rate cap, aim-relative
-/// strafing (not tank controls), jump and gravity. <see cref="MechController"/> feeds the result to
-/// CharacterBody3D.MoveAndSlide, then writes the post-collision velocity back.
+/// strafing (not tank controls), jump and gravity, plus boost (F1.2): hold-boost raises top speed,
+/// quick-boost dashes, boosting in the air gives lift; all paid from <see cref="MechEnergy"/>.
+/// <see cref="MechController"/> feeds the result to CharacterBody3D.MoveAndSlide, then writes the
+/// post-collision velocity back.
 /// </summary>
 public static class MechMotor
 {
     /// <summary>Downward speed applied while grounded so the body stays snapped to slopes.</summary>
     public const float GroundStickSpeed = 1f;
 
+    /// <summary>
+    /// Steps movement with unlimited energy (no boost costs tracked). Convenience for callers that
+    /// don't care about energy; behaviour without boost input is identical to the full overload.
+    /// </summary>
     public static void Step(ref MechMotorState state, in MechIntent intent, in MechMovementStats stats, bool grounded, float dt)
     {
+        var energy = MechEnergy.Full(MechEnergyStats.Default);
+        Step(ref state, ref energy, intent, stats, MechEnergyStats.Default, grounded, dt);
+    }
+
+    /// <summary>
+    /// Order: turn body → quick-boost (burst) → hold-boost (drain; redline cancels it) → horizontal
+    /// inertia → vertical (jump / gravity / lift) → energy regen.
+    /// </summary>
+    public static void Step(ref MechMotorState state, ref MechEnergy energy, in MechIntent intent,
+        in MechMovementStats stats, in MechEnergyStats energyStats, bool grounded, float dt)
+    {
+        state.Boosting = false;
+        state.QuickBoosted = false;
         if (dt <= 0f) return;
 
         // Body yaw chases the aim at no more than TurnRate.
         float maxTurn = stats.TurnRate * dt;
         state.BodyYaw = WrapAngle(state.BodyYaw + Math.Clamp(AngleDelta(state.BodyYaw, intent.AimYaw), -maxTurn, maxTurn));
 
-        // Horizontal: move toward the desired velocity with inertia.
+        // Aim-relative move direction in world XZ.
         var move = intent.Move;
         float len = move.Length();
         if (len > 1f) move /= len;
-
         float sin = MathF.Sin(intent.AimYaw), cos = MathF.Cos(intent.AimYaw);
-        var forward = new Vector2(-sin, -cos); // world XZ
+        var forward = new Vector2(-sin, -cos);
         var right = new Vector2(cos, -sin);
-        var desired = (right * move.X + forward * move.Y) * stats.MaxSpeed;
-
+        var moveWorld = right * move.X + forward * move.Y;
         bool hasInput = move.LengthSquared() > 1e-6f;
-        float rate = (hasInput ? stats.Acceleration : stats.Deceleration) * (grounded ? 1f : stats.AirControl);
-        var horizontal = MoveToward(new Vector2(state.Velocity.X, state.Velocity.Z), desired, rate * dt);
+
+        var horizontal = new Vector2(state.Velocity.X, state.Velocity.Z);
+        state.QuickBoostCooldownLeft = MathF.Max(0f, state.QuickBoostCooldownLeft - dt);
+
+        // Quick-boost: instant dash, in the move direction or straight ahead.
+        if (intent.QuickBoost && state.QuickBoostCooldownLeft <= 0f && energy.TryBurst(stats.QuickBoostCost, energyStats))
+        {
+            var dir = hasInput ? moveWorld.Normalized() : forward;
+            horizontal = dir * stats.QuickBoostSpeed;
+            state.QuickBoostCooldownLeft = stats.QuickBoostCooldown;
+            state.QuickBoosted = true;
+        }
+
+        // Hold-boost: only costs energy when there is something to boost (moving, or lift in the air).
+        bool wantsBoost = intent.Boost && (hasInput || !grounded);
+        float drain = (grounded ? stats.BoostDrain : stats.LiftDrain) * dt;
+        state.Boosting = wantsBoost && energy.TryDrain(drain, energyStats);
+
+        // Horizontal inertia (skipped on the dash step so the dash speed is kept exactly).
+        if (!state.QuickBoosted)
+        {
+            float topSpeed = state.Boosting ? stats.BoostSpeed : stats.MaxSpeed;
+            float accel = state.Boosting ? stats.BoostAcceleration : stats.Acceleration;
+            float rate = (hasInput ? accel : stats.Deceleration) * (grounded ? 1f : stats.AirControl);
+            horizontal = MoveToward(horizontal, moveWorld * topSpeed, rate * dt);
+        }
 
         // Vertical.
         float vy = state.Velocity.Y;
         if (grounded && intent.Jump) vy = stats.JumpVelocity;
         else if (grounded) vy = -GroundStickSpeed;
-        else vy -= stats.Gravity * dt;
+        else
+        {
+            float falling = vy - stats.Gravity * dt;
+            vy = state.Boosting
+                ? MathF.Max(falling, MathF.Min(falling + stats.LiftAcceleration * dt, stats.MaxLiftSpeed)) // lift never slows a faster rise
+                : falling;
+        }
 
         state.Velocity = new Vector3(horizontal.X, vy, horizontal.Y);
+        energy.Update(dt, energyStats);
     }
 
     /// <summary>Signed shortest angle from <paramref name="from"/> to <paramref name="to"/>, in (−π, π].</summary>

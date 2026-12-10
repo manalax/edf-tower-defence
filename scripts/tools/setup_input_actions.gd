@@ -20,6 +20,8 @@ var ACTIONS := {
 	"look_down": [[], [], [[JOY_AXIS_RIGHT_Y, 1.0]]],
 	"jump": [[KEY_SPACE], [JOY_BUTTON_A], []],
 	"camera_toggle": [[KEY_V], [JOY_BUTTON_BACK], []],
+	"boost": [[KEY_SHIFT], [JOY_BUTTON_LEFT_SHOULDER], []],
+	"quick_boost": [[KEY_Q], [JOY_BUTTON_B], []],
 }
 
 

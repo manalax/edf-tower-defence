@@ -35,6 +35,7 @@ public partial class LocalMechInput : Node, ISimTickable
     private CommandSender? _sender;
     private GameClock? _clock;
     private bool _jumpLatched;
+    private bool _quickBoostLatched;
 
     public MechAim Aim { get; } = new();
 
@@ -73,6 +74,7 @@ public partial class LocalMechInput : Node, ISimTickable
                 break;
         }
         if (@event.IsActionPressed("jump")) _jumpLatched = true;
+        if (@event.IsActionPressed("quick_boost")) _quickBoostLatched = true;
     }
 
     public override void _Process(double delta)
@@ -110,9 +112,12 @@ public partial class LocalMechInput : Node, ISimTickable
             AimPitch = Aim.Pitch,
             // Presses are latched from input events (which arrive before any _Process), so a press is
             // sent exactly once even when several sim ticks run in one frame.
-            Buttons = _jumpLatched ? MechButtons.Jump : MechButtons.None,
+            Buttons = (_jumpLatched ? MechButtons.Jump : MechButtons.None)
+                | (_quickBoostLatched ? MechButtons.QuickBoost : MechButtons.None)
+                | (Input.IsActionPressed("boost") ? MechButtons.Boost : MechButtons.None),
         };
         _jumpLatched = false;
+        _quickBoostLatched = false;
         return cmd;
     }
 

@@ -41,6 +41,33 @@ public readonly record struct MechMovementStats
     /// <summary>Steepest walkable slope, rad.</summary>
     public float MaxSlope { get; init; }
 
+    /// <summary>Top ground speed while hold-boosting, m/s.</summary>
+    public float BoostSpeed { get; init; }
+
+    /// <summary>Horizontal acceleration while hold-boosting, m/s².</summary>
+    public float BoostAcceleration { get; init; }
+
+    /// <summary>Energy per second while ground-boosting.</summary>
+    public float BoostDrain { get; init; }
+
+    /// <summary>Horizontal speed set by a quick-boost dash, m/s.</summary>
+    public float QuickBoostSpeed { get; init; }
+
+    /// <summary>Energy per quick-boost.</summary>
+    public float QuickBoostCost { get; init; }
+
+    /// <summary>Seconds between quick-boosts.</summary>
+    public float QuickBoostCooldown { get; init; }
+
+    /// <summary>Upward acceleration while boosting in the air (applied on top of gravity), m/s².</summary>
+    public float LiftAcceleration { get; init; }
+
+    /// <summary>Boost lift can't push upward speed beyond this, m/s.</summary>
+    public float MaxLiftSpeed { get; init; }
+
+    /// <summary>Energy per second while boosting in the air.</summary>
+    public float LiftDrain { get; init; }
+
     /// <summary>Hard-coded biped for 4 m mechs. All values are starting points to tune in playtests.</summary>
     public static MechMovementStats Default { get; } = new()
     {
@@ -54,6 +81,15 @@ public readonly record struct MechMovementStats
         MaxAimLead = Deg(45f),
         PitchLimit = Deg(60f),
         MaxSlope = Deg(40f),
+        BoostSpeed = 16f,
+        BoostAcceleration = 30f,
+        BoostDrain = 300f,
+        QuickBoostSpeed = 22f,
+        QuickBoostCost = 250f,
+        QuickBoostCooldown = 0.35f,
+        LiftAcceleration = 32f,
+        MaxLiftSpeed = 6f,
+        LiftDrain = 350f,
     };
 
     public static float Deg(float degrees) => degrees * (MathF.PI / 180f);

@@ -79,7 +79,7 @@ Heavier mechs (relative to capacity) are slower to accelerate and turn. Speed an
 ### 3.4 Controls (modernised Armored Core feel)
 - **Movement:** WASD / left stick. Mechs accelerate and decelerate with inertia.
 - **Aim/turn:** mouse / right stick. Yaw is **capped by the Legs' turn rate**, so you can't flick 180° instantly. The camera can lead the body slightly, and the body catches up at the turn-rate cap. Pitch is free within ±60°.
-- **Boost:** hold to boost (energy drain, higher speed). Tap for a quick-boost dash (energy burst). When airborne, boost gives lift.
+- **Boost:** hold the Boost button to boost (energy drain, higher speed). A separate Quick Boost button gives a quick-boost dash (energy burst). When airborne, boost gives lift.
 - **Jump:** short hop. Reverse-joint legs jump much higher.
 - **Fire:** RMB/LMB or triggers fire the right/left arm. A dedicated button fires the shoulder weapon.
 - **FCS auto-aim:** a lock box sits in the centre of the screen. Targets inside it within lock range get **soft-locked**: arm weapons auto-correct toward the locked target's predicted position. Lock-on weapons (missiles) accumulate locks over time, up to `Max Locks`. Manual aim still matters for targets outside the box and for weak points.
@@ -429,6 +429,7 @@ Agreed with the owner during the design interview (2026-12-10):
 - All enemy projectiles are visible and dodgeable.
 - 1.0 scope: ~8 missions, 3 maps.
 - Mech scale: about 4 m tall (power-armour scale). Agreed 2026-12-10 during F1.1.
+- Boost uses two buttons: hold Boost for sustained boost, a separate Quick Boost button to dash. Agreed 2026-12-10 during F1.2.
 
 ---
 

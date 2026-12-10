@@ -32,5 +32,5 @@ Co-op (1–4 player) third-person mech horde shooter with a tower-defence layer,
 - Run tests headless: `GODOT_BIN=/Applications/Godot_4.7.2_mono.app/Contents/MacOS/Godot dotnet test Bulwark.sln --settings .runsettings`
 - Run a benchmark: `godot --headless --path . res://tests/bench/<scene>.tscn`
 - After sculpting a map's Terrain3D, re-bake the sim heightfield: `godot --headless --path . --script res://scripts/tools/bake_heightfield.gd -- <scene.tscn> <out.res>` (defaults to the greybox map). `GreyboxMapTest` fails if the bake is stale.
-- Playtest: run `scenes/main.tscn` (mech sandbox on the greybox). Click to capture the mouse, Esc to release. WASD / left stick move, mouse / right stick aim, Space / A jump, V / Back toggle 3P↔1P, F3 debug overlay. Input defaults live in `scripts/tools/setup_input_actions.gd` (re-run it after editing).
+- Playtest: run `scenes/main.tscn` (mech sandbox on the greybox). Click to capture the mouse, Esc to release. WASD / left stick move, mouse / right stick aim, Space / A jump, Shift / LB hold-boost, Q / B quick-boost, V / Back toggle 3P↔1P, F3 debug overlay. Input defaults live in `scripts/tools/setup_input_actions.gd` (re-run it after editing).
 - Multi-instance netcode testing (from M6): `--host` / `--join 127.0.0.1`

@@ -110,5 +110,67 @@ public class MechControllerTest
         AssertThat(mech.GlobalPosition.Z).IsLess(103f - 0.5f);
     }
 
+    [TestCase]
+    public async Task BoostDrainsToRedlineThenRecoversAt30Percent()
+    {
+        var (_, mech) = await Setup();
+        // Boost east along the flat build zone (yaw −90° faces +X).
+        SendInput(0f, 1f, aimYaw: -MathF.PI / 2, boost: true);
+        float maxSpeed = 0f;
+        int frames = 0;
+        while (!mech.Energy.Redlined && frames < 400)
+        {
+            await PhysicsFrames(mech, 1);
+            maxSpeed = MathF.Max(maxSpeed, HorizontalSpeed(mech));
+            frames++;
+        }
+        AssertThat(mech.Energy.Redlined).IsTrue();
+        AssertThat(maxSpeed).IsGreater(mech.Stats.MaxSpeed + 3f);
+        float expectedFrames = mech.EnergyStats.Capacity / mech.Stats.BoostDrain * Engine.PhysicsTicksPerSecond;
+        AssertThat((float)frames).IsEqualApprox(expectedFrames, 6f);
+
+        // Still holding boost: locked out, speed settles back to normal.
+        await PhysicsFrames(mech, 50);
+        AssertThat(HorizontalSpeed(mech)).IsLessEqual(mech.Stats.MaxSpeed + 0.05f);
+
+        SendInput(0f, 0f, aimYaw: -MathF.PI / 2); // release
+        float pctWhenCleared = -1f;
+        for (int i = 0; i < 200 && pctWhenCleared < 0; i++)
+        {
+            await PhysicsFrames(mech, 1);
+            if (!mech.Energy.Redlined) pctWhenCleared = mech.Energy.Fraction(mech.EnergyStats);
+        }
+        AssertThat(pctWhenCleared).IsGreaterEqual(0.30f);
+        AssertThat(pctWhenCleared).IsLess(0.32f);
+    }
+
+    [TestCase]
+    public async Task AirBoostLiftsHigherThanAPlainJump()
+    {
+        var (_, mech) = await Setup();
+        float startY = mech.GlobalPosition.Y;
+
+        SendInput(0f, 0f, aimYaw: 0f, jump: true);
+        float plainPeak = await PeakAbove(mech, startY, 90);
+        SendInput(0f, 0f, aimYaw: 0f);
+        await PhysicsFrames(mech, 40);
+
+        SendInput(0f, 0f, aimYaw: 0f, jump: true, boost: true);
+        float boostedPeak = await PeakAbove(mech, startY, 90);
+        AssertThat(boostedPeak).IsGreater(plainPeak + 2f);
+        AssertThat(mech.Energy.Current).IsLess(mech.EnergyStats.Capacity);
+    }
+
+    private static async Task<float> PeakAbove(MechController mech, float baseY, int frames)
+    {
+        float peak = baseY;
+        for (int i = 0; i < frames; i++)
+        {
+            await PhysicsFrames(mech, 1);
+            peak = MathF.Max(peak, mech.GlobalPosition.Y);
+        }
+        return peak - baseY;
+    }
+
     private static float HorizontalSpeed(MechController mech) => new Vector2(mech.Velocity.X, mech.Velocity.Z).Length();
 }

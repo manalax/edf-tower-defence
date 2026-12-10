@@ -93,6 +93,24 @@ public class PlayerInputCommandTest
     }
 
     [TestCase]
+    public void BoostBitsReachTheIntent()
+    {
+        var rig = new Rig();
+        var mech = new FakeMech();
+        rig.Mechs.Register(PeerIds.Host, mech);
+        rig.Sender.Send(new PlayerInputCommand { Buttons = MechButtons.Boost | MechButtons.QuickBoost });
+        rig.Sender.Send(new PlayerInputCommand { Buttons = (MechButtons)0x80 }); // unknown bit
+        rig.Tick();
+
+        AssertThat(mech.Received.Count).IsEqual(1);
+        AssertThat(mech.Received[0].Boost).IsTrue();
+        AssertThat(mech.Received[0].QuickBoost).IsTrue();
+        AssertThat(mech.Received[0].Jump).IsFalse();
+        AssertThat(rig.Rejected.Count).IsEqual(1);
+        AssertThat(rig.Rejected[0].Reason).IsEqual(RejectReason.InvalidArgument);
+    }
+
+    [TestCase]
     public void SenderWithoutMechIsRejected()
     {
         var rig = new Rig();
