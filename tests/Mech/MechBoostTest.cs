@@ -126,6 +126,23 @@ public class MechBoostTest
     }
 
     [TestCase]
+    public void LegsWithoutLiftCannotAirBoost()
+    {
+        var tank = Stats with { LiftAcceleration = 0f, MaxLiftSpeed = 0f, JumpVelocity = 0f };
+        var s = new MechMotorState();
+        var e = MechEnergy.Full(EStats);
+        MechMotor.Step(ref s, ref e, new MechIntent { Boost = true, Move = new Vector2(0, 1) }, tank, EStats, false, Dt);
+        AssertThat(s.Boosting).IsFalse();
+        AssertThat(e.Current).IsEqual(EStats.Capacity);
+        AssertThat(s.Velocity.Y).IsEqualApprox(-Stats.Gravity * Dt, 1e-5f);
+
+        // And with jump velocity 0, a jump does nothing.
+        s = new MechMotorState();
+        MechMotor.Step(ref s, ref e, new MechIntent { Jump = true }, tank, EStats, true, Dt);
+        AssertThat(s.Velocity.Y).IsEqual(0f);
+    }
+
+    [TestCase]
     public void LiftNeverSlowsAFasterRise()
     {
         var s = new MechMotorState { Velocity = new Vector3(0, Stats.JumpVelocity, 0) }; // 7 m/s > MaxLift 6

@@ -3,8 +3,8 @@ namespace Bulwark.Mech;
 using System;
 
 /// <summary>
-/// Energy tunables (GDD §3.1). TEMPORARY (F1.2): <see cref="Default"/> is hard-coded; F1.4 derives
-/// capacity and regen from the Body part.
+/// Energy tunables (GDD §3.1). The game derives these from the Body part via <see cref="MechAssembly"/>;
+/// <see cref="Default"/> is only a fixed reference for pure tests.
 /// </summary>
 public readonly record struct MechEnergyStats
 {

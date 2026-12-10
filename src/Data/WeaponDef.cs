@@ -1,0 +1,61 @@
+namespace Bulwark.Data;
+
+using System.Collections.Generic;
+using Bulwark.Mech;
+using Godot;
+
+/// <summary>Weapon (GDD §3.5). Firing behaviour arrives in F1.5–F1.7.</summary>
+[GlobalClass]
+public partial class WeaponDef : DefBase
+{
+    public override string IdPrefix => "weapon.";
+
+    [Export(PropertyHint.Flags, "Right Arm,Left Arm,Shoulder")] public int Slots { get; set; }
+    [Export] public float Weight { get; set; }
+
+    [ExportGroup("Damage")]
+    [Export] public DamageType DamageType { get; set; }
+    [Export] public float Damage { get; set; }
+
+    [ExportGroup("Firing")]
+    [Export] public float RoundsPerMinute { get; set; }
+    [Export] public int MagazineSize { get; set; }
+    [Export] public float ReloadSeconds { get; set; }
+    [Export] public float ProjectileSpeed { get; set; }
+    /// <summary>Energy per shot (energy weapons); 0 = magazine only.</summary>
+    [Export] public float EnergyPerShot { get; set; }
+
+    [ExportGroup("Lock-on")]
+    [Export] public bool LockOn { get; set; }
+    [Export] public int MaxLocks { get; set; }
+
+    public WeaponStats ToStats() => new()
+    {
+        Id = Id,
+        Slots = (WeaponSlots)Slots,
+        Weight = Weight,
+        DamageType = DamageType,
+        Damage = Damage,
+        RoundsPerMinute = RoundsPerMinute,
+        MagazineSize = MagazineSize,
+        ReloadSeconds = ReloadSeconds,
+        ProjectileSpeed = ProjectileSpeed,
+        EnergyPerShot = EnergyPerShot,
+        LockOn = LockOn,
+        MaxLocks = MaxLocks,
+    };
+
+    protected override void ValidateFields(List<string> p)
+    {
+        if (((WeaponSlots)Slots & (WeaponSlots.Arms | WeaponSlots.Shoulder)) == 0) p.Add("Slots must allow at least one slot.");
+        if ((Slots & ~(int)(WeaponSlots.Arms | WeaponSlots.Shoulder)) != 0) p.Add("Slots has unknown bits.");
+        Positive(p, nameof(Weight), Weight);
+        Positive(p, nameof(Damage), Damage);
+        Positive(p, nameof(RoundsPerMinute), RoundsPerMinute);
+        if (MagazineSize < 1 && EnergyPerShot <= 0f) p.Add("A weapon needs a magazine or an energy cost per shot.");
+        NonNegative(p, nameof(ReloadSeconds), ReloadSeconds);
+        Positive(p, nameof(ProjectileSpeed), ProjectileSpeed);
+        NonNegative(p, nameof(EnergyPerShot), EnergyPerShot);
+        if (LockOn && MaxLocks < 1) p.Add("Lock-on weapons need MaxLocks >= 1.");
+    }
+}

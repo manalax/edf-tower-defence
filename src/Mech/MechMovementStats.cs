@@ -5,8 +5,8 @@ using System;
 /// <summary>
 /// Movement tunables for one mech. Angles are stored in radians.
 /// <para>
-/// TEMPORARY (F1.1): <see cref="Default"/> is a hard-coded biped. F1.4 derives these values from
-/// the mech's parts (<c>MechAssembly</c>, GDD §3.2), including the weight penalty.
+/// The game derives these from the mech's parts via <see cref="MechAssembly"/> (F1.4).
+/// <see cref="Default"/> is only a fixed reference biped for pure motor tests.
 /// </para>
 /// </summary>
 public readonly record struct MechMovementStats

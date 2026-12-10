@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://src/Data/WeaponDef.cs" id="1_weapon"]
+
+[resource]
+script = ExtResource("1_weapon")
+Id = "weapon.multi_missile"
+DisplayName = "MM-6 Swarm Pod"
+Slots = 4
+Weight = 900.0
+DamageType = 0
+Damage = 300.0
+RoundsPerMinute = 300.0
+MagazineSize = 6
+ReloadSeconds = 4.0
+ProjectileSpeed = 120.0
+EnergyPerShot = 0.0
+LockOn = true
+MaxLocks = 6

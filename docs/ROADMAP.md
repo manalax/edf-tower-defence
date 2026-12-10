@@ -35,8 +35,9 @@ Strategy: **single-player vertical slice first**, built on the host-authoritativ
 - [x] **F1.3 Cameras.** Third person (collision-aware) and first person (head-camera point from the body). Toggle between them.
   - AC: switching is instant. No clipping into terrain in 3P.
   - Done 2026-12-10 (pulled into F1.1 at the owner's request): `src/Mech/MechCameraRig.cs`. Tests: `tests/Mech/MechCameraTest.cs` (instant toggle; no clipping into hillside or obstacle).
-- [ ] **F1.4 Data defs: Legs/Body/Weapon.** Resource classes plus 2 legs (biped, tank), 1 body, 2 weapons as `.tres`. `MechAssembly` computes derived stats (GDD §3.2), including the weight penalty.
+- [x] **F1.4 Data defs: Legs/Body/Weapon.** Resource classes plus 2 legs (biped, tank), 1 body, 2 weapons as `.tres`. `MechAssembly` computes derived stats (GDD §3.2), including the weight penalty.
   - AC: unit tests for stat derivation and the over-weight check.
+  - Done 2026-12-10: `src/Data/{DefBase,LegsDef,BodyDef,WeaponDef,MechRulesDef,DefCatalog}.cs`, `src/Mech/{PartStats,MechAssembly}.cs`, content in `data/{parts,weapons,rules}/`. `MechController` builds from part IDs. Tests: `MechAssemblyTest` (derivation, penalty scope, over-weight, slots), `DefCatalogTest`, controller loadout tests.
 - [ ] **F1.5 Player projectile system.** SoA `PlayerProjectiles`, MultiMesh rendering, world collision (heightfield + raycast).
   - AC: the assault rifle fires visible projectiles that impact terrain with a hit VFX.
 - [ ] **F1.6 FCS & lock-on.** Lock box, soft-lock aim correction with lead prediction, lock cycling, multi-lock accumulation for missiles.

@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="LegsDef" format=3]
+
+[ext_resource type="Script" path="res://src/Data/LegsDef.cs" id="1_legs"]
+
+[resource]
+script = ExtResource("1_legs")
+Id = "legs.tank_bastion"
+DisplayName = "TK-7 Bastion"
+Type = 2
+Weight = 7000.0
+LoadCapacity = 12000.0
+Stability = 320.0
+MaxSpeed = 8.5
+Acceleration = 9.0
+Deceleration = 12.0
+TurnRateDegrees = 110.0
+MaxSlopeDegrees = 30.0
+JumpVelocity = 0.0
+AirControl = 0.1
+BoostSpeed = 15.0
+BoostAcceleration = 22.0
+BoostDrain = 220.0
+QuickBoostSpeed = 18.0
+QuickBoostCost = 300.0
+QuickBoostCooldown = 0.5
+LiftAcceleration = 0.0
+MaxLiftSpeed = 0.0
+LiftDrain = 0.0
+BraceFree = true

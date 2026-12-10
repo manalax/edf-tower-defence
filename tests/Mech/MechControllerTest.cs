@@ -111,6 +111,34 @@ public class MechControllerTest
     }
 
     [TestCase]
+    public async Task StatsComeFromTheAssembledLoadout()
+    {
+        var (_, mech) = await Setup();
+        AssertThat(mech.Launched).IsTrue();
+        AssertThat(mech.Assembly).IsNotNull();
+        AssertThat(mech.Stats.Equals(mech.Assembly!.Movement)).IsTrue();
+        AssertThat(mech.EnergyStats.Equals(mech.Assembly.Energy)).IsTrue();
+        AssertThat(mech.HeadCamera!.Position).IsEqual(mech.Assembly.Body.HeadCameraOffset);
+    }
+
+    [TestCase]
+    public async Task UnknownPartLeavesMechInertAndRejected()
+    {
+        var runner = ISceneRunner.Load(SandboxScene, autoFree: true);
+        var (root, _) = Find(runner);
+        root.GetNode("LocalMechInput").Free();
+        root.GetNode("Mech").Free(); // replace the sandbox mech with a broken one for the same peer
+        var broken = GD.Load<PackedScene>("res://scenes/mech/mech.tscn").Instantiate<MechController>();
+        broken.BodyId = "body.does_not_exist";
+        root.AddChild(broken);
+        await PhysicsFrames(root, 2);
+
+        AssertThat(broken.Launched).IsFalse();
+        AssertThat(string.Join(" ", broken.LaunchProblems)).Contains("body.does_not_exist");
+        AssertThat(Bulwark.Core.Bootstrap.Services.Get<MechRegistry>().TryGet(broken.PeerId, out _)).IsFalse();
+    }
+
+    [TestCase]
     public async Task BoostDrainsToRedlineThenRecoversAt30Percent()
     {
         var (_, mech) = await Setup();

@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="BodyDef" format=3]
+
+[ext_resource type="Script" path="res://src/Data/BodyDef.cs" id="1_body"]
+
+[resource]
+script = ExtResource("1_body")
+Id = "body.medium_warden"
+DisplayName = "CR-4 Warden"
+Weight = 2200.0
+AP = 9000.0
+KineticArmour = 400.0
+EnergyArmour = 300.0
+EnergyCapacity = 1000.0
+EnergyRegen = 400.0
+EnergyRegenDelay = 0.4
+LockBoxSize = 0.35
+LockRange = 250.0
+MaxLocks = 4
+HeadCameraOffset = Vector3(0, 3.6, -0.2)

@@ -66,7 +66,7 @@ A mech has **2 frame parts** and **3 weapon slots**:
 
 ### 3.2 Derived stats
 `AP`, `Kinetic Armour`, `Energy Armour`, `Total Weight`, `Load Capacity`, `Speed` (ground), `Boost Thrust`, `Turn Rate` (deg/s cap), `Energy Capacity`, `Energy Regen`, `Stability` (knockback resistance), `FCS Lock Box` (screen-space size), `Lock Range`, `Max Locks`.
-Heavier mechs (relative to capacity) are slower to accelerate and turn. Speed and turn rate scale with `1 − 0.5 × (weight / capacity)` *(tune)*.
+Heavier mechs (relative to capacity) are slower to accelerate and turn. Ground and boost top speed, acceleration and boost acceleration, and turn rate scale with `1 − 0.5 × (load / capacity)` *(tune)*, where load = body + weapons (the legs carry everything above them). Quick-boost, jump, lift and deceleration are not penalised.
 
 ### 3.3 Leg types
 | Legs | Character |
@@ -430,6 +430,8 @@ Agreed with the owner during the design interview (2026-12-10):
 - 1.0 scope: ~8 missions, 3 maps.
 - Mech scale: about 4 m tall (power-armour scale). Agreed 2026-12-10 during F1.1.
 - Boost uses two buttons: hold Boost for sustained boost, a separate Quick Boost button to dash. Agreed 2026-12-10 during F1.2.
+- Load = body + weapons; leg weight does not count against its own load capacity (Total Weight still includes the legs). Agreed 2026-12-10 during F1.4.
+- The weight penalty scales ground/boost top speed, both accelerations and turn rate; not quick-boost, jump, lift or deceleration. Agreed 2026-12-10 during F1.4.
 
 ---
 

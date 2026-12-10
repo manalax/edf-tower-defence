@@ -1,5 +1,6 @@
 namespace Bulwark.Core;
 
+using Bulwark.Data;
 using Bulwark.Mech;
 using Bulwark.Mech.Commands;
 using Bulwark.Net;
@@ -34,6 +35,7 @@ public partial class Bootstrap : Node
         Services.Register(Clock);
         Services.Register(Events);
         Services.Register(Debug);
+        Services.Register(DefCatalog.LoadFromFolders(DefCatalog.DefaultFolders));
 
         // Single player = host with zero remote clients over a loopback transport (ARCHITECTURE §3).
         // M6 swaps the transport for ENet/Steam; everything else stays the same.

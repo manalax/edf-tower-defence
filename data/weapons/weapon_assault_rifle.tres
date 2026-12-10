@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://src/Data/WeaponDef.cs" id="1_weapon"]
+
+[resource]
+script = ExtResource("1_weapon")
+Id = "weapon.assault_rifle"
+DisplayName = "AR-30 Assault Rifle"
+Slots = 3
+Weight = 500.0
+DamageType = 0
+Damage = 120.0
+RoundsPerMinute = 600.0
+MagazineSize = 40
+ReloadSeconds = 2.0
+ProjectileSpeed = 400.0
+EnergyPerShot = 0.0
+LockOn = false
+MaxLocks = 0

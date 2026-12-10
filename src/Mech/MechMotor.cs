@@ -98,8 +98,9 @@ public static class MechMotor
             state.QuickBoosted = true;
         }
 
-        // Hold-boost: only costs energy when there is something to boost (moving, or lift in the air).
-        bool wantsBoost = intent.Boost && (hasInput || !grounded);
+        // Hold-boost: only costs energy when there is something to boost: moving on the ground, or
+        // lift in the air (legs without lift, e.g. tanks, can't air-boost at all).
+        bool wantsBoost = intent.Boost && (grounded ? hasInput : stats.LiftAcceleration > 0f);
         float drain = (grounded ? stats.BoostDrain : stats.LiftDrain) * dt;
         state.Boosting = wantsBoost && energy.TryDrain(drain, energyStats);
 

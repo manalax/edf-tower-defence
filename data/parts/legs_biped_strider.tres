@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="LegsDef" format=3]
+
+[ext_resource type="Script" path="res://src/Data/LegsDef.cs" id="1_legs"]
+
+[resource]
+script = ExtResource("1_legs")
+Id = "legs.biped_strider"
+DisplayName = "LG-2 Strider"
+Type = 0
+Weight = 3000.0
+LoadCapacity = 6000.0
+Stability = 100.0
+MaxSpeed = 13.0
+Acceleration = 17.0
+Deceleration = 16.0
+TurnRateDegrees = 215.0
+MaxSlopeDegrees = 40.0
+JumpVelocity = 7.0
+AirControl = 0.25
+BoostSpeed = 23.0
+BoostAcceleration = 43.0
+BoostDrain = 300.0
+QuickBoostSpeed = 22.0
+QuickBoostCost = 250.0
+QuickBoostCooldown = 0.35
+LiftAcceleration = 32.0
+MaxLiftSpeed = 6.0
+LiftDrain = 350.0
+BraceFree = false
