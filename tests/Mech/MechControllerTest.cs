@@ -1,0 +1,114 @@
+namespace Bulwark.Tests.Mech;
+
+using System;
+using System.Threading.Tasks;
+using Bulwark.Mech;
+using GdUnit4;
+using Godot;
+using static Bulwark.Tests.Mech.MechRuntimeFixture;
+using static GdUnit4.Assertions;
+
+/// <summary>
+/// F1.1 in-engine: the mech moves on the greybox terrain driven only by PlayerInputCommands.
+/// The sandbox's LocalMechInput is removed so device input can't interfere.
+/// </summary>
+[TestSuite]
+[RequireGodotRuntime]
+public class MechControllerTest
+{
+    private static async Task<(ISceneRunner Runner, MechController Mech)> Setup()
+    {
+        var runner = ISceneRunner.Load(SandboxScene, autoFree: true);
+        var (root, mech) = Find(runner);
+        root.GetNode("LocalMechInput").Free();
+        await PhysicsFrames(root, 2);
+        await PlaceOnTerrain(mech, HeightField(), 0f, 70f, 0f);
+        return (runner, mech);
+    }
+
+    [TestCase]
+    public async Task SettlesOnTerrain()
+    {
+        var (_, mech) = await Setup();
+        await PhysicsFrames(mech, 30);
+        var hf = HeightField();
+        var p = mech.GlobalPosition;
+        AssertThat(mech.IsOnFloor()).IsTrue();
+        AssertThat(MathF.Abs(p.Y - hf.Sample(p.X, p.Z))).IsLess(0.2f);
+    }
+
+    [TestCase]
+    public async Task ForwardInputMovesWithInertiaUpToMaxSpeed()
+    {
+        var (_, mech) = await Setup();
+        var start = mech.GlobalPosition;
+        SendInput(0f, 1f, aimYaw: 0f);
+
+        await PhysicsFrames(mech, 6); // 0.1 s
+        float earlySpeed = HorizontalSpeed(mech);
+        AssertThat(earlySpeed).IsLess(mech.Stats.MaxSpeed * 0.4f); // heavy: no instant top speed
+
+        float maxSeen = 0f;
+        for (int i = 0; i < 90; i++)
+        {
+            await PhysicsFrames(mech, 1);
+            maxSeen = MathF.Max(maxSeen, HorizontalSpeed(mech));
+        }
+        AssertThat(maxSeen).IsLessEqual(mech.Stats.MaxSpeed + 0.05f);
+        AssertThat(maxSeen).IsGreater(mech.Stats.MaxSpeed * 0.9f);
+        AssertThat(mech.GlobalPosition.Z).IsLess(start.Z - 8f); // yaw 0 faces −Z (north)
+    }
+
+    [TestCase]
+    public async Task YawPerPhysicsFrameNeverExceedsTurnCap()
+    {
+        var (_, mech) = await Setup();
+        float cap = mech.Stats.TurnRate / Engine.PhysicsTicksPerSecond + 1e-4f;
+        SendInput(0f, 0.5f, aimYaw: MathF.PI); // 180° flip while walking
+        float turned = 0f;
+        for (int i = 0; i < 90; i++)
+        {
+            await PhysicsFrames(mech, 1);
+            AssertThat(MathF.Abs(mech.LastYawStep)).IsLessEqual(cap);
+            turned += MathF.Abs(mech.LastYawStep);
+        }
+        AssertThat(MathF.Abs(MechMotor.AngleDelta(mech.BodyYaw, MathF.PI))).IsLess(0.01f);
+        AssertThat(turned).IsEqualApprox(MathF.PI, 0.05f);
+    }
+
+    [TestCase]
+    public async Task JumpLeavesGroundAndLands()
+    {
+        var (_, mech) = await Setup();
+        float startY = mech.GlobalPosition.Y;
+        SendInput(0f, 0f, aimYaw: 0f, jump: true);
+        float peak = startY;
+        bool leftGround = false;
+        for (int i = 0; i < 40; i++)
+        {
+            await PhysicsFrames(mech, 1);
+            peak = MathF.Max(peak, mech.GlobalPosition.Y);
+            leftGround |= !mech.IsOnFloor();
+        }
+        AssertThat(leftGround).IsTrue();
+        AssertThat(peak - startY).IsGreater(0.8f);
+
+        SendInput(0f, 0f, aimYaw: 0f); // no further jumps
+        await PhysicsFrames(mech, 60);
+        AssertThat(mech.IsOnFloor()).IsTrue();
+        AssertThat(MathF.Abs(mech.GlobalPosition.Y - startY)).IsLess(0.3f);
+    }
+
+    [TestCase]
+    public async Task ObstaclesBlockMovement()
+    {
+        var (_, mech) = await Setup();
+        // FOB bunker spans z ≈ 103..117 at x = 0. Walk south (+Z) into it from z = 92.
+        await PlaceOnTerrain(mech, HeightField(), 0f, 92f, MathF.PI);
+        SendInput(0f, 1f, aimYaw: MathF.PI);
+        await PhysicsFrames(mech, 180);
+        AssertThat(mech.GlobalPosition.Z).IsLess(103f - 0.5f);
+    }
+
+    private static float HorizontalSpeed(MechController mech) => new Vector2(mech.Velocity.X, mech.Velocity.Z).Length();
+}

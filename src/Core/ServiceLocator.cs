@@ -2,6 +2,7 @@ namespace Bulwark.Core;
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 /// <summary>
 /// Registry of game-wide services (clock, event bus, transport, …), keyed by type.
@@ -24,14 +25,14 @@ public sealed class ServiceLocator
             ? (T)service
             : throw new InvalidOperationException($"Service {typeof(T).Name} is not registered.");
 
-    public bool TryGet<T>(out T service) where T : class
+    public bool TryGet<T>([NotNullWhen(true)] out T? service) where T : class
     {
         if (_services.TryGetValue(typeof(T), out var s))
         {
             service = (T)s;
             return true;
         }
-        service = null!;
+        service = null;
         return false;
     }
 

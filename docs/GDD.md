@@ -428,6 +428,7 @@ Agreed with the owner during the design interview (2026-12-10):
 - A squad is owned by its buyer. The host can reassign.
 - All enemy projectiles are visible and dodgeable.
 - 1.0 scope: ~8 missions, 3 maps.
+- Mech scale: about 4 m tall (power-armour scale). Agreed 2026-12-10 during F1.1.
 
 ---
 

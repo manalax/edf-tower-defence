@@ -1,0 +1,55 @@
+namespace Bulwark.Mech.Commands;
+
+using System;
+using Bulwark.Net;
+using Bulwark.Net.Commands;
+
+/// <summary>Button bits carried by <see cref="PlayerInputCommand"/>. Append only.</summary>
+[Flags]
+public enum MechButtons : byte
+{
+    None = 0,
+
+    /// <summary>Jump was pressed at least once since the previous command.</summary>
+    Jump = 1 << 0,
+}
+
+/// <summary>
+/// The pilot's movement/aim intent for one sim tick, sent by the local client at 30 Hz
+/// (ARCHITECTURE §3 rule 1, §8.2). The host validates it and hands it to the sender's mech.
+/// </summary>
+public struct PlayerInputCommand : ICommand
+{
+    /// <summary>Client sim tick the input was sampled on (for prediction/reconciliation in M6).</summary>
+    public uint ClientTick;
+
+    /// <summary>Strafe right (+) / left (−), −1..1.</summary>
+    public float MoveX;
+
+    /// <summary>Forward (+) / back (−), −1..1.</summary>
+    public float MoveForward;
+
+    public float AimYaw;
+    public float AimPitch;
+    public MechButtons Buttons;
+
+    public readonly void Serialize(NetWriter writer)
+    {
+        writer.WriteUInt(ClientTick);
+        writer.WriteFloat(MoveX);
+        writer.WriteFloat(MoveForward);
+        writer.WriteFloat(AimYaw);
+        writer.WriteFloat(AimPitch);
+        writer.WriteByte((byte)Buttons);
+    }
+
+    public void Deserialize(ref NetReader reader)
+    {
+        ClientTick = reader.ReadUInt();
+        MoveX = reader.ReadFloat();
+        MoveForward = reader.ReadFloat();
+        AimYaw = reader.ReadFloat();
+        AimPitch = reader.ReadFloat();
+        Buttons = (MechButtons)reader.ReadByte();
+    }
+}

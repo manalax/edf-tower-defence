@@ -26,12 +26,14 @@ Strategy: **single-player vertical slice first**, built on the host-authoritativ
   - Done 2026-12-10: `src/Core/{DebugStats,RollingStat}.cs`, sim timing in `GameClock`, built-in Sim/Commands/Net stats in `Bootstrap`, `scripts/debug/debug_overlay.gd` (autoload `DebugOverlay`, F3, debug builds only). Tests: `DebugStatsTest`, `RollingStatTest`, `DebugOverlayTest` (F3 toggle + registered stats shown).
 
 ## M1 — Mech Feel (single player)
-- [ ] **F1.1 MechController.** CharacterBody3D with inertia, ground movement, turn-rate cap, jump, gravity. Stats come from a temporary hard-coded assembly.
+- [x] **F1.1 MechController.** CharacterBody3D with inertia, ground movement, turn-rate cap, jump, gravity. Stats come from a temporary hard-coded assembly.
   - AC: movement feels heavy. Yaw never exceeds the turn-rate cap. Works with keyboard/mouse and gamepad.
+  - Done 2026-12-10: `src/Mech/{MechMotor,MechAim,MechMovementStats,MechController,LocalMechInput,MechRegistry}.cs`, `src/Mech/Commands/{PlayerInputCommand,MechCommands}.cs`, `scenes/mech/mech.tscn`, `scenes/test/mech_sandbox.tscn`, input actions via `scripts/tools/setup_input_actions.gd`. Tests: `tests/Mech/` (turn cap, inertia, command validation, in-engine movement, keyboard + gamepad). "Feels heavy": starting values are *(tune)*, pending owner playtest.
 - [ ] **F1.2 Boost & energy.** Hold-boost, quick-boost, air boost lift, energy drain/regen, redline lockout.
   - AC: energy bar behaviour matches GDD §3.1. Redline recovers at 30%.
-- [ ] **F1.3 Cameras.** Third person (collision-aware) and first person (head-camera point from the body). Toggle between them.
+- [x] **F1.3 Cameras.** Third person (collision-aware) and first person (head-camera point from the body). Toggle between them.
   - AC: switching is instant. No clipping into terrain in 3P.
+  - Done 2026-12-10 (pulled into F1.1 at the owner's request): `src/Mech/MechCameraRig.cs`. Tests: `tests/Mech/MechCameraTest.cs` (instant toggle; no clipping into hillside or obstacle).
 - [ ] **F1.4 Data defs: Legs/Body/Weapon.** Resource classes plus 2 legs (biped, tank), 1 body, 2 weapons as `.tres`. `MechAssembly` computes derived stats (GDD §3.2), including the weight penalty.
   - AC: unit tests for stat derivation and the over-weight check.
 - [ ] **F1.5 Player projectile system.** SoA `PlayerProjectiles`, MultiMesh rendering, world collision (heightfield + raycast).

@@ -1,5 +1,7 @@
 namespace Bulwark.Core;
 
+using Bulwark.Mech;
+using Bulwark.Mech.Commands;
 using Bulwark.Net;
 using Bulwark.Net.Commands;
 using Godot;
@@ -43,6 +45,10 @@ public partial class Bootstrap : Node
         Services.Register(dispatcher);
         Services.Register(new CommandSender(transport, registry));
         Clock.Register(new CommandPump(transport, dispatcher), CommandPump.TickOrder);
+
+        var mechs = new MechRegistry();
+        Services.Register(mechs);
+        MechCommands.Register(dispatcher, mechs);
 
         RegisterCoreStats(transport, dispatcher);
 
