@@ -11,6 +11,9 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="9_hud"]
 [ext_resource type="Script" path="res://src/Presentation/SwarmRenderer.cs" id="10_swarm"]
 [ext_resource type="Script" path="res://src/Presentation/FlowFieldDebugDraw.cs" id="11_flowdbg"]
+[ext_resource type="Script" path="res://src/Presentation/CorpseRenderer.cs" id="12_corpses"]
+[ext_resource type="Script" path="res://src/Presentation/CombatEventRelay.cs" id="13_combat_relay"]
+[ext_resource type="PackedScene" path="res://scenes/vfx/gore_vfx.tscn" id="14_gore"]
 
 [node name="MechSandbox" type="Node3D"]
 
@@ -48,3 +51,12 @@ script = ExtResource("10_swarm")
 
 [node name="FlowFieldDebugDraw" type="Node3D" parent="."]
 script = ExtResource("11_flowdbg")
+
+[node name="CorpseRenderer" type="Node3D" parent="."]
+script = ExtResource("12_corpses")
+
+[node name="CombatEventRelay" type="Node" parent="."]
+script = ExtResource("13_combat_relay")
+
+[node name="GoreVfx" parent="." instance=ExtResource("14_gore")]
+relay_path = NodePath("../CombatEventRelay")

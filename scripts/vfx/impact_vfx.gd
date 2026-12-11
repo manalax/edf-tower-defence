@@ -12,8 +12,11 @@ const FLASH_TIME := 0.08
 @export var static_color := Color(1.0, 0.75, 0.35)
 @export var flash_color := Color(0.6, 0.95, 1.0)
 @export var explosion_color := Color(1.0, 0.85, 0.6)
+@export var flesh_color := Color(0.45, 0.08, 0.05)
 
 const SURFACE_TARGET := 2
+const SURFACE_ENEMY := 3
+const SURFACE_CORPSE := 4
 const VISUAL_MISSILE := 1
 
 var _emitters: Array[GPUParticles3D] = []
@@ -90,7 +93,10 @@ func _on_impact(position: Vector3, normal: Vector3, surface: int, visual_id: int
 		p.amount_ratio = 1.0
 		p.scale = Vector3.ONE * 2.5
 	else:
-		mat.color = static_color if surface == 1 else terrain_color
+		if surface == SURFACE_ENEMY or surface == SURFACE_CORPSE:
+			mat.color = flesh_color
+		else:
+			mat.color = static_color if surface == 1 else terrain_color
 		mat.spread = 40.0
 		mat.initial_velocity_min = 3.0
 		mat.initial_velocity_max = 9.0

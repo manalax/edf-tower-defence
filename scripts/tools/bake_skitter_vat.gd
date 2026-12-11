@@ -9,12 +9,16 @@
 ##   assets/vat/skitter_walk_vat.res   ImageTexture, FORMAT_RGBAH, width = vertex count,
 ##                                     rows 0..F-1 = position offsets (animated - rest),
 ##                                     rows F..2F-1 = animated normals.
+##   assets/vat/skitter_dead_vat.res   Same layout, one frame: the dead pose (legs curled under the belly;
+##                                     the corpse renderer flips the body onto its back). F2.5.
 ## Real art later replaces the mesh/pose source; the texture layout and shader stay the same.
 ## Mesh frame: origin = body centre (EnemyDef.Height above ground), forward = -Z, up = +Y.
 extends SceneTree
 
 const MESH_PATH := "res://assets/vat/skitter_mesh.res"
 const VAT_PATH := "res://assets/vat/skitter_walk_vat.res"
+const DEAD_PATH := "res://assets/vat/skitter_dead_vat.res"
+const DEAD_CURL := deg_to_rad(55.0)
 const FRAMES := 24
 
 const CARAPACE := Color(0.46, 0.29, 0.22, 0.0)
@@ -67,12 +71,36 @@ func _initialize() -> void:
 			img.set_pixel(v, FRAMES + f, Color(nrm.x, nrm.y, nrm.z, 0.0))
 	var tex := ImageTexture.create_from_image(img)
 
+	# Dead pose: one frame, legs curled.
+	var dead := Image.create_empty(n, 2, false, Image.FORMAT_RGBAH)
+	for v in n:
+		var xf := _dead_transform(_vertex_part[v])
+		var p: Vector3 = xf * _positions[v]
+		var nrm: Vector3 = (xf.basis * _normals[v]).normalized()
+		var off := p - _positions[v]
+		dead.set_pixel(v, 0, Color(off.x, off.y, off.z, 0.0))
+		dead.set_pixel(v, 1, Color(nrm.x, nrm.y, nrm.z, 0.0))
+	var dead_tex := ImageTexture.create_from_image(dead)
+
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://assets/vat"))
 	var e1 := ResourceSaver.save(mesh, MESH_PATH)
 	var e2 := ResourceSaver.save(tex, VAT_PATH)
-	print("bake_skitter_vat: %d vertices, %d triangles, %d frames, max offset %.3f m -> %s, %s" % [
-		n, _indices.size() / 3, FRAMES, max_offset, error_string(e1), error_string(e2)])
-	quit(0 if e1 == OK and e2 == OK else 1)
+	var e3 := ResourceSaver.save(dead_tex, DEAD_PATH)
+	print("bake_skitter_vat: %d vertices, %d triangles, %d frames, max offset %.3f m -> %s, %s, dead %s" % [
+		n, _indices.size() / 3, FRAMES, max_offset, error_string(e1), error_string(e2), error_string(e3)])
+	quit(0 if e1 == OK and e2 == OK and e3 == OK else 1)
+
+
+## Dead pose: legs rotated inward about their hips (curled under the belly), a little uneven per leg.
+func _dead_transform(part_index: int) -> Transform3D:
+	var part: Dictionary = _parts[part_index]
+	if part.kind == "body":
+		return Transform3D.IDENTITY
+	var pivot: Vector3 = part.pivot
+	var side: float = part.outward.x
+	var uneven := 0.15 * sin(pivot.z * 17.0 + side)
+	var basis := Basis(Vector3(0, 0, 1), -side * (DEAD_CURL + uneven)) * Basis(Vector3.UP, side * pivot.z * 0.8)
+	return Transform3D(Basis.IDENTITY, pivot) * Transform3D(basis, Vector3.ZERO) * Transform3D(Basis.IDENTITY, -pivot)
 
 
 func _build_rest_mesh() -> void:

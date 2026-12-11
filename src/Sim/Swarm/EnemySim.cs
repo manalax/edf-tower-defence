@@ -27,6 +27,16 @@ public readonly record struct EnemySpawned(ushort NetId, byte TypeId, Vector3 Po
 /// <summary>An enemy left the sim.</summary>
 public readonly record struct EnemyDespawned(ushort NetId, DespawnReason Reason);
 
+/// <summary>An enemy died (F2.5). <paramref name="Velocity"/> includes the killing hit's impulse (corpse launch).</summary>
+public readonly record struct EnemyKilled(ushort NetId, byte TypeId, Vector3 Position, Vector3 Velocity, float Heading, int KillerId);
+
+/// <summary>Corpse piles under the swarm (F2.5): enemies ride up over them and slow down.</summary>
+public interface IPileHeight
+{
+    /// <summary>Height of corpses above the terrain within <paramref name="radius"/> of (x, z), m (0 = none).</summary>
+    float PileHeightAt(float x, float z, float radius);
+}
+
 /// <summary>An enemy arrived at the goal (FOB). F3.1 turns this into FOB damage.</summary>
 public readonly record struct EnemyReachedGoal(ushort NetId, byte TypeId);
 
@@ -44,8 +54,20 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     /// <summary>Clock order: after dummies (−500), before weapons (+50) and projectiles (+100).</summary>
     public const int TickOrder = -400;
 
+    /// <summary>How far an enemy may have moved since the hash rebuild, m (queries widen cells by this).</summary>
+    public const float HashMargin = 0.6f;
+
     public const int DefaultCapacity = 4096;
     public const float DefaultCellSize = 4f;
+
+    /// <summary>Hit flash duration, s.</summary>
+    public const float HitFlashSeconds = 0.12f;
+
+    /// <summary>Speed multiplier while crawling over a corpse pile.</summary>
+    public const float CrawlSpeedFactor = 0.7f;
+
+    /// <summary>Pile height above which an enemy counts as crawling, m.</summary>
+    public const float CrawlThreshold = 0.2f;
 
     /// <summary>Push-out search radius, flow cells.</summary>
     public const int PushOutRings = 8;
@@ -78,6 +100,12 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     public readonly float[] AnimPhase;
     public readonly ushort[] NetId;
 
+    /// <summary>Seconds of hit flash left (renderer, F2.5).</summary>
+    public readonly float[] HitFlash;
+
+    /// <summary>Corpse-pile height under the enemy last tick, m (slows it down while crawling).</summary>
+    public readonly float[] PileHeight;
+
     private readonly int[] _active;
     private readonly int[] _activeIndex;
     private readonly int[] _free;
@@ -87,6 +115,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     private uint _rng = 0x2545F491u;
 
     private readonly EnemyTypeTable _types;
+    private readonly float _maxRadius;
     private readonly SimWorld _world;
     private readonly EventBus? _events;
     private SpatialHash _hash;
@@ -96,6 +125,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     {
         if (capacity <= 0 || capacity > 65535) throw new ArgumentOutOfRangeException(nameof(capacity));
         _types = types ?? throw new ArgumentNullException(nameof(types));
+        for (int t = 0; t < types.Count; t++) _maxRadius = MathF.Max(_maxRadius, types[t].Radius);
         _world = world ?? throw new ArgumentNullException(nameof(world));
         _events = events;
         Capacity = capacity;
@@ -111,6 +141,8 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         StateTimer = new float[capacity];
         AnimPhase = new float[capacity];
         NetId = new ushort[capacity];
+        HitFlash = new float[capacity];
+        PileHeight = new float[capacity];
         _active = new int[capacity];
         _activeIndex = new int[capacity];
         _free = new int[capacity];
@@ -136,6 +168,11 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     public double LastTickMs { get; private set; }
 
     public double LastHashMs { get; private set; }
+
+    /// <summary>Corpse piles to crawl over (F2.5; set by the bootstrap).</summary>
+    public IPileHeight? Piles { get; set; }
+
+    public long TotalKilled { get; private set; }
 
     /// <summary>F2.4 neighbour separation (benches/tests can turn it off for comparison).</summary>
     public bool SeparationEnabled { get; set; } = true;
@@ -178,6 +215,8 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         SpeedScale[slot] = 1f + (NextFloat() * 2f - 1f) * type.SpeedVariance;
         StateTimer[slot] = 0f;
         AnimPhase[slot] = NextFloat();
+        HitFlash[slot] = 0f;
+        PileHeight[slot] = 0f;
         NetId[slot] = id;
         _slotByNetId[id] = slot;
         _activeIndex[slot] = Count;
@@ -258,6 +297,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         var hf = _world.HeightField;
         var goal = _world.Goal;
         var flow = _world.Flow;
+        var piles = Piles;
         float goalR2 = _world.GoalRadius * _world.GoalRadius;
 
         // Snapshot pass: neighbour reads use tick-start positions (PrevPosition), so the result does not depend
@@ -267,6 +307,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
             int s = _active[i];
             PrevPosition[s] = Position[s];
             PrevHeading[s] = Heading[s];
+            if (HitFlash[s] > 0f) HitFlash[s] = MathF.Max(0f, HitFlash[s] - dt);
         }
 
         float contactR = _world.GoalRadius + ContactArrivalMargin;
@@ -323,7 +364,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
             dirZ += sepZ * type.SeparationWeight;
             float dl = MathF.Sqrt(dirX * dirX + dirZ * dirZ);
             if (dl > 1f) { dirX /= dl; dirZ /= dl; }
-            float speed = type.MaxSpeed * SpeedScale[s];
+            float speed = type.MaxSpeed * SpeedScale[s] * (PileHeight[s] > CrawlThreshold ? CrawlSpeedFactor : 1f);
             float tx = dirX * speed, tz = dirZ * speed;
             // Approach the desired velocity at Acceleration.
             float ex = tx - vel.X, ez = tz - vel.Z;
@@ -368,7 +409,9 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
                 if (flow.IsSolidAt(pos.X, nz)) vel.Z = 0f;
                 else pos.Z = nz;
             }
-            pos.Y = hf is not null ? hf.Sample(pos.X, pos.Z) + type.Height : pos.Y;
+            float pile = piles is not null ? piles.PileHeightAt(pos.X, pos.Z, type.Radius * 0.6f) : 0f;
+            PileHeight[s] = pile;
+            pos.Y = hf is not null ? hf.Sample(pos.X, pos.Z) + type.Height + pile : pos.Y;
             vel.Y = 0f;
             Position[s] = pos;
             Velocity[s] = vel;
@@ -381,6 +424,99 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         }
         LastNeighbourChecks = checks;
         LastTickMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+    }
+
+    // ---------------------------------------------------------------- combat (F2.5)
+
+    /// <summary>
+    /// Applies resolved damage (<see cref="Bulwark.Sim.Combat.DamageResolver"/> is the only source of the
+    /// numbers). At 0 HP publishes <see cref="EnemyKilled"/> (velocity includes the impulse along
+    /// <paramref name="hitDir"/>) and frees the slot.
+    /// </summary>
+    /// <returns>True if this hit killed the enemy.</returns>
+    public bool ApplyDamage(int slot, float damage, float impulse, Vector3 hitDir, int attackerId)
+    {
+        if (_activeIndex[slot] < 0 || damage <= 0f && impulse <= 0f) return false;
+        HitFlash[slot] = HitFlashSeconds;
+        Hp[slot] -= damage;
+        if (Hp[slot] > 0f) return false;
+        TotalKilled++;
+        var launch = Velocity[slot] + hitDir * impulse;
+        _events?.Publish(new EnemyKilled(NetId[slot], TypeId[slot], Position[slot], launch, Heading[slot], attackerId));
+        Despawn(slot, DespawnReason.Killed);
+        return true;
+    }
+
+    /// <summary>
+    /// Nearest enemy body (sphere of the type radius at its current centre) hit by the segment, using the
+    /// spatial hash from the start of this tick (cells widened by <see cref="HashMargin"/> for movement since).
+    /// Allocation-free.
+    /// </summary>
+    public bool RaycastEnemies(Vector3 from, Vector3 to, out int hitSlot, out float hitT)
+    {
+        hitSlot = -1;
+        hitT = float.MaxValue;
+        if (Count == 0) return false;
+        float pad = HashMargin + _maxRadius;
+        int x0 = _hash.CellX(MathF.Min(from.X, to.X) - pad), x1 = _hash.CellX(MathF.Max(from.X, to.X) + pad);
+        int z0 = _hash.CellZ(MathF.Min(from.Z, to.Z) - pad), z1 = _hash.CellZ(MathF.Max(from.Z, to.Z) + pad);
+        var seg = to - from;
+        float a = seg.Dot(seg);
+        if (a < 1e-12f) return false;
+        for (int cz = z0; cz <= z1; cz++)
+        {
+            for (int cx = x0; cx <= x1; cx++)
+            {
+                var items = _hash.CellItems(cz * _hash.CellsX + cx);
+                for (int n = 0; n < items.Length; n++)
+                {
+                    int s = items[n];
+                    if (_activeIndex[s] < 0) continue;
+                    float r = _types[TypeId[s]].Radius;
+                    if (SegmentSphere(from, seg, a, Position[s], r, out float t) && t < hitT)
+                    {
+                        hitT = t;
+                        hitSlot = s;
+                    }
+                }
+            }
+        }
+        return hitSlot >= 0;
+    }
+
+    /// <summary>Live enemy slots whose centre is within <paramref name="radius"/> (3D) of <paramref name="center"/>.</summary>
+    public int EnemiesInRadius(Vector3 center, float radius, Span<int> results)
+    {
+        int n = 0;
+        float pad = radius + HashMargin;
+        int x0 = _hash.CellX(center.X - pad), x1 = _hash.CellX(center.X + pad);
+        int z0 = _hash.CellZ(center.Z - pad), z1 = _hash.CellZ(center.Z + pad);
+        for (int cz = z0; cz <= z1; cz++)
+            for (int cx = x0; cx <= x1; cx++)
+                foreach (int s in _hash.CellItems(cz * _hash.CellsX + cx))
+                {
+                    if (_activeIndex[s] < 0) continue;
+                    float rr = radius + _types[TypeId[s]].Radius;
+                    if (Position[s].DistanceSquaredTo(center) > rr * rr) continue;
+                    if (n == results.Length) return n;
+                    results[n++] = s;
+                }
+        return n;
+    }
+
+    /// <summary>First t ∈ [0, 1] where from + t·seg enters the sphere (or 0 if it starts inside).</summary>
+    public static bool SegmentSphere(Vector3 from, Vector3 seg, float segLen2, Vector3 center, float radius, out float t)
+    {
+        var m = from - center;
+        float b = m.Dot(seg);
+        float c = m.Dot(m) - radius * radius;
+        t = 0f;
+        if (c <= 0f) return true; // starts inside
+        if (b > 0f) return false; // moving away
+        float disc = b * b - segLen2 * c;
+        if (disc < 0f) return false;
+        t = (-b - MathF.Sqrt(disc)) / segLen2;
+        return t <= 1f;
     }
 
     /// <summary>

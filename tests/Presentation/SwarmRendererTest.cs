@@ -61,6 +61,36 @@ public class SwarmRendererTest
     }
 
     [TestCase]
+    public async Task HitEnemiesFlash()
+    {
+        var runner = ISceneRunner.Load(SandboxScene, autoFree: true);
+        var (root, _) = Find(runner);
+        root.GetNode("LocalMechInput").Free();
+        await PhysicsFrames(root, 5);
+        var enemies = Bootstrap.Services.Get<EnemySim>();
+        var renderer = root.GetNode<SwarmRenderer>("EnemyRenderer");
+        enemies.Clear();
+        try
+        {
+            ushort id = enemies.Spawn(enemies.Types.TypeIdOf("enemy.skitter"), new Vector3(0, 0, -60));
+            await runner.SimulateFrames(2);
+            enemies.ApplyDamage(enemies.SlotOf(id), 10f, 0f, Vector3.Forward, 1); // survives
+            await runner.SimulateFrames(1);
+            var b = renderer.DebugBuckets().Single();
+            var (_, custom) = renderer.DebugInstance(b.Type, b.Chunk, 0);
+            AssertThat(custom.Z).IsGreater(0f); // hit flash channel
+            await PhysicsFrames(root, 12);
+            await runner.SimulateFrames(1);
+            b = renderer.DebugBuckets().Single();
+            AssertThat(renderer.DebugInstance(b.Type, b.Chunk, 0).Custom.Z).IsEqual(0f); // faded
+        }
+        finally
+        {
+            enemies.Clear();
+        }
+    }
+
+    [TestCase]
     public async Task EnemiesCrossingAChunkBorderMoveBuckets()
     {
         var runner = ISceneRunner.Load(SandboxScene, autoFree: true);

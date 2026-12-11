@@ -21,6 +21,7 @@ public class EnemySimTest
         Id = "enemy.skitter", SizeClass = EnemySizeClass.Small, Radius = 0.8f, Height = 0.9f, MaxSpeed = 7f,
         Acceleration = 20f, SpeedVariance = 0.12f, MaxHp = 60f, KillPoints = 1, StrideLength = 1.6f,
         SeparationRadius = 3.0f, SeparationWeight = 2.0f, OverlapPush = 0.8f,
+        CorpseHp = 90f, CorpseRadius = 0.8f, CorpseMass = 1f, CorpseThickness = 0.5f,
     };
 
 #pragma warning disable GdUnit0501 // Godot math structs only

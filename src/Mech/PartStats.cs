@@ -102,6 +102,13 @@ public readonly record struct WeaponStats
     public float Weight { get; init; }
     public DamageType DamageType { get; init; }
     public float Damage { get; init; }
+
+    /// <summary>Knockback, m/s for a unit mass (F2.5).</summary>
+    public float Impulse { get; init; }
+
+    /// <summary>Explosion radius, m (0 = none).</summary>
+    public float SplashRadius { get; init; }
+
     public float RoundsPerMinute { get; init; }
     public int MagazineSize { get; init; }
     public float ReloadSeconds { get; init; }

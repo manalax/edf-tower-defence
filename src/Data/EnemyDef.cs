@@ -18,6 +18,9 @@ public partial class EnemyDef : DefBase
     /// <summary>Body centre height above the ground, m.</summary>
     [Export] public float Height { get; set; } = 0.9f;
     [Export] public float MaxHp { get; set; } = 60f;
+    /// <summary>Armour ratings: damage × K / (K + armour) per damage type (CombatRules).</summary>
+    [Export] public float KineticArmour { get; set; }
+    [Export] public float EnergyArmour { get; set; }
 
     [ExportGroup("Movement")]
     [Export] public float MaxSpeed { get; set; } = 7f;
@@ -32,6 +35,17 @@ public partial class EnemyDef : DefBase
     [Export] public float SeparationWeight { get; set; } = 2.0f;
     /// <summary>Fraction of residual body overlap resolved per tick.</summary>
     [Export(PropertyHint.Range, "0,1,0.05")] public float OverlapPush { get; set; } = 0.8f;
+
+    [ExportGroup("Corpse")]
+    /// <summary>Damage a corpse takes before it bursts into gore.</summary>
+    [Export] public float CorpseHp { get; set; } = 90f;
+    [Export] public float CorpseRadius { get; set; } = 0.8f;
+    /// <summary>Divides knockback impulses.</summary>
+    [Export] public float CorpseMass { get; set; } = 1f;
+    /// <summary>Height of the body lying down (pile height per layer), m.</summary>
+    [Export] public float CorpseThickness { get; set; } = 0.5f;
+    /// <summary>Dead pose (one-frame VAT) for the corpse renderer.</summary>
+    [Export] public Texture2D? DeadVatTexture { get; set; }
 
     [ExportGroup("Visual")]
     /// <summary>Rest-pose mesh for the swarm renderer (UV2.x = vertex index for the VAT).</summary>
@@ -61,6 +75,12 @@ public partial class EnemyDef : DefBase
         SeparationRadius = SeparationRadius,
         SeparationWeight = SeparationWeight,
         OverlapPush = OverlapPush,
+        KineticArmour = KineticArmour,
+        EnergyArmour = EnergyArmour,
+        CorpseHp = CorpseHp,
+        CorpseRadius = CorpseRadius,
+        CorpseMass = CorpseMass,
+        CorpseThickness = CorpseThickness,
     };
 
     protected override void ValidateFields(List<string> p)
@@ -76,6 +96,12 @@ public partial class EnemyDef : DefBase
         Positive(p, nameof(SeparationRadius), SeparationRadius);
         Positive(p, nameof(SeparationWeight), SeparationWeight);
         if (OverlapPush is < 0f or > 1f) p.Add("OverlapPush must be in 0..1.");
+        NonNegative(p, nameof(KineticArmour), KineticArmour);
+        NonNegative(p, nameof(EnergyArmour), EnergyArmour);
+        Positive(p, nameof(CorpseHp), CorpseHp);
+        Positive(p, nameof(CorpseRadius), CorpseRadius);
+        Positive(p, nameof(CorpseMass), CorpseMass);
+        Positive(p, nameof(CorpseThickness), CorpseThickness);
         if (VatTexture is not null && VatFrames < 1) p.Add("VatFrames must be >= 1 with a VAT texture.");
     }
 }

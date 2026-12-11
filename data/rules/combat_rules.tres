@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="CombatRulesDef" format=3]
+
+[ext_resource type="Script" path="res://src/Data/CombatRulesDef.cs" id="1_rules"]
+
+[resource]
+script = ExtResource("1_rules")
+Id = "rules.combat"
+DisplayName = "Combat rules"
+ArmourK = 1000.0
+PlayerToPlayer = 0.25
+PlayerToNpcAlly = 0.25
+NpcToPlayer = 0.0
+NpcToNpcAlly = 0.0
+SplashMinFraction = 0.25

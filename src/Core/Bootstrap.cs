@@ -5,6 +5,8 @@ using Bulwark.Data;
 using Bulwark.Mech;
 using Bulwark.Mech.Commands;
 using Bulwark.Net;
+using Bulwark.Sim.Combat;
+using Bulwark.Sim.Corpses;
 using Bulwark.Sim.Flow;
 using Bulwark.Net.Commands;
 using Bulwark.Sim.Projectiles;
@@ -90,9 +92,24 @@ public partial class Bootstrap : Node
         Debug.AddProvider("Swarm", "dropped", () => enemies.Dropped);
         Debug.AddProvider("Swarm", "sim ms", () => enemies.LastTickMs, "0.000");
         Debug.AddProvider("Swarm", "neighbour checks", () => enemies.LastNeighbourChecks);
+        Debug.AddProvider("Swarm", "killed total", () => enemies.TotalKilled);
+
+        // Combat (F2.5): corpses, kill stats, damage targets for player projectiles.
+        var corpses = new CorpseSim(enemyTypes, world, Events) { Enemies = enemies };
+        enemies.Piles = corpses;
+        Services.Register(corpses);
+        Clock.Register(corpses, CorpseSim.TickOrder);
+        var kills = new KillStats(Events);
+        Services.Register(kills);
+        Debug.AddProvider("Corpses", "live", () => corpses.Count);
+        Debug.AddProvider("Corpses", "gibbed total", () => corpses.TotalGibbed);
+        Debug.AddProvider("Corpses", "sim ms", () => corpses.LastTickMs, "0.000");
+        Debug.AddProvider("Combat", "kills", () => kills.Total);
+        Debug.AddProvider("Combat", "hits", () => kills.Hits);
         Debug.AddProvider("Swarm", "deep overlap %", () => enemies.OverlapFraction() * 100f, "0.0");
 
         var playerProjectiles = new PlayerProjectiles(world, Events, targets);
+        playerProjectiles.System.Combat = new CombatTargets { Enemies = enemies, Corpses = corpses, Rules = catalog.CombatRules };
         Services.Register(playerProjectiles);
         Clock.Register(new MechWeaponsSystem(mechs, playerProjectiles.Pool), MechWeaponsSystem.TickOrder);
         Clock.Register(playerProjectiles.System, ProjectileSystem.TickOrder);
@@ -136,6 +153,22 @@ public partial class Bootstrap : Node
     /// Debug swarm control for the F6/F7 keys: sends a <see cref="DebugSwarmCommand"/> through the command
     /// pipeline (1 = spawn burst of <paramref name="count"/>, 2 = clear). The host rejects it in release builds.
     /// </summary>
+    /// <summary>Average corpse position (debug/screenshots), or the origin if there are none.</summary>
+    public Vector3 GetCorpseCentroid()
+    {
+        if (!Services.TryGet(out CorpseSim? c) || c.Count == 0) return Vector3.Zero;
+        var sum = Vector3.Zero;
+        for (int i = 0; i < c.Count; i++) sum += c.Position[c.ActiveSlot(i)];
+        return sum / c.Count;
+    }
+
+    /// <summary>Total enemies killed (HUD).</summary>
+    public int GetKills() => Services.TryGet(out KillStats? k) ? k.Total : 0;
+
+    /// <summary>Milliseconds since the peer's shots last hit an enemy or corpse (HUD hit-confirm; −1 = never).</summary>
+    public double GetMsSinceLastHit(int peerId) =>
+        Services.TryGet(out KillStats? k) && k.MsSinceLastHit(peerId) is var ms && !double.IsInfinity(ms) ? ms : -1.0;
+
     /// <summary>F8 (debug): toggles the flow-field test wall through a <see cref="DebugFlowWallCommand"/>.</summary>
     public void SendDebugFlowWall() => Services.Get<CommandSender>().Send(new DebugFlowWallCommand { Toggle = 1 });
 

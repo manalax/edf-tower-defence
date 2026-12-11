@@ -18,7 +18,7 @@ using Godot;
 /// <see cref="DefCatalog"/>. A loadout that can't launch (unknown part, overweight, bad slot) leaves
 /// the mech inert and unregistered, so the host rejects its pilot's commands.</para>
 /// </summary>
-public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHost
+public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHost, Bulwark.Sim.Corpses.IBodyPusher
 {
     public const uint LayerTerrain = 1u << 0;
     public const uint LayerStaticWorld = 1u << 1;
@@ -110,6 +110,17 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
 
     public Vector3 MotorVelocity => _state.Velocity;
 
+    // IBodyPusher (F2.5): mechs shove corpses aside without being slowed.
+    private Bulwark.Sim.Corpses.CorpseSim? _corpses;
+
+    public Vector3 PusherPosition => GlobalPosition;
+
+    public Vector3 PusherVelocity => Velocity;
+
+    public float PusherRadius => 1.6f;
+
+    public float PusherHeight => 4f;
+
     /// <summary>Body yaw change during the last physics step, rad (debug/test stat).</summary>
     public float LastYawStep { get; private set; }
 
@@ -138,6 +149,8 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
 
         if (Bootstrap.Services.TryGet(out _registry))
             _registry.Register(PeerId, this);
+        if (Bootstrap.Services.TryGet(out _corpses))
+            _corpses.Pushers.Add(this);
         Bootstrap.Services.TryGet(out _targets);
         Bootstrap.Services.TryGet(out _world);
         if (Bootstrap.Services.TryGet<DebugStats>(out var stats))
@@ -169,6 +182,7 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
     public override void _ExitTree()
     {
         _registry?.Unregister(PeerId, this);
+        _corpses?.Pushers.Remove(this);
         if (Bootstrap.Services.TryGet<DebugStats>(out var stats))
             stats.RemoveCategory($"Mech p{PeerId}");
     }

@@ -315,6 +315,8 @@ public sealed class MechWeapons
         GravityFactor = weapon.GravityFactor,
         Lifetime = weapon.Range / weapon.ProjectileSpeed,
         Damage = weapon.Damage,
+        Impulse = weapon.Impulse,
+        SplashRadius = weapon.SplashRadius,
         DamageType = (byte)weapon.DamageType,
         VisualId = weapon.VisualId,
         OwnerId = ownerId,

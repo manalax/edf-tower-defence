@@ -20,6 +20,12 @@ public struct ProjectileSpawn
     public byte VisualId;
     public int OwnerId;
 
+    /// <summary>Knockback, m/s for a unit mass (F2.5).</summary>
+    public float Impulse;
+
+    /// <summary>Explosion radius, m (0 = no splash).</summary>
+    public float SplashRadius;
+
     /// <summary>
     /// Length of the first integration step in seconds (0 = a full tick). Weapons firing at a sub-tick
     /// time spawn at the muzzle and fly only for the rest of that tick, so spacing stays exact and the
@@ -57,6 +63,8 @@ public sealed class ProjectilePool
     public readonly int[] HomingTargetId;
     public readonly float[] TurnRate;
     public readonly float[] ProximityRadius;
+    public readonly float[] Impulse;
+    public readonly float[] SplashRadius;
 
     private readonly int[] _active;      // dense list of live slot indices
     private readonly int[] _activeIndex; // slot -> position in _active, or -1
@@ -80,6 +88,8 @@ public sealed class ProjectilePool
         HomingTargetId = new int[capacity];
         TurnRate = new float[capacity];
         ProximityRadius = new float[capacity];
+        Impulse = new float[capacity];
+        SplashRadius = new float[capacity];
         _active = new int[capacity];
         _activeIndex = new int[capacity];
         _free = new int[capacity];
@@ -121,6 +131,8 @@ public sealed class ProjectilePool
         HomingTargetId[slot] = s.HomingTargetId;
         TurnRate[slot] = s.TurnRate;
         ProximityRadius[slot] = s.ProximityRadius;
+        Impulse[slot] = s.Impulse;
+        SplashRadius[slot] = s.SplashRadius;
         _activeIndex[slot] = Count;
         _active[Count++] = slot;
         return slot;

@@ -1,10 +1,12 @@
 ## Centre HUD (F1.8, GDD §14): crosshair, FCS lock box, primary-target brackets, missile lock pips,
-## lock counter and the lead indicator. Presentation only: reads the local mech's FCS state.
+## lock counter, the lead indicator and a hit-confirm tick (F2.5). Presentation only: reads the local mech's FCS
+## state and the Bootstrap's hit timing.
 extends Control
 
 const SMOOTHING := 20.0  # 1/s: eases 30 Hz sim positions into smooth screen motion
 const BRACKET_MIN := 18.0
 const BRACKET_MAX := 64.0
+const HIT_CONFIRM_MS := 110.0
 
 var mech: Object
 var state := {}
@@ -30,9 +32,16 @@ func _draw() -> void:
 	var center := size * 0.5
 	_draw_crosshair(center)
 	state = {"box_half": 0.0, "primary_visible": false, "primary_screen": Vector2.ZERO, "pips": 0,
-		"lead_visible": false, "lead_screen": Vector2.ZERO, "counter": ""}
+		"lead_visible": false, "lead_screen": Vector2.ZERO, "counter": "", "hit_confirm": false}
 	if mech == null:
 		return
+	var boot := get_node_or_null(^"/root/Bootstrap")
+	if boot:
+		var ms: float = boot.GetMsSinceLastHit(mech.PeerId)
+		if ms >= 0.0 and ms < HIT_CONFIRM_MS:
+			state.hit_confirm = true
+			for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+				draw_line(center + d * 7.0, center + d * 14.0, HudStyle.WHITE, HudStyle.LINE)
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return

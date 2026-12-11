@@ -12,8 +12,27 @@ public enum ImpactSurface : byte
     Terrain = 0,
     Static = 1,
 
-    /// <summary>A lock target (homing proximity fuse; direct target hits arrive with enemies in F2.5).</summary>
+    /// <summary>A lock target via the homing proximity fuse (training dummies; enemies report <see cref="Enemy"/>).</summary>
     Target = 2,
+
+    /// <summary>A swarm enemy's body (F2.5).</summary>
+    Enemy = 3,
+
+    /// <summary>A corpse (F2.5).</summary>
+    Corpse = 4,
+}
+
+/// <summary>What player projectiles can damage (F2.5); wired by the bootstrap. Either sim may be null.</summary>
+public sealed class CombatTargets
+{
+    public Bulwark.Sim.Swarm.EnemySim? Enemies { get; set; }
+
+    public Bulwark.Sim.Corpses.CorpseSim? Corpses { get; set; }
+
+    public Bulwark.Sim.Combat.CombatRules Rules { get; set; } = Bulwark.Sim.Combat.CombatRules.Default;
+
+    /// <summary>Who fired (players now; emplacements/squads later).</summary>
+    public Bulwark.Sim.Combat.CombatantKind Attacker { get; set; } = Bulwark.Sim.Combat.CombatantKind.Player;
 }
 
 /// <summary>Published when a projectile hits the world. Presentation spawns hit VFX from it.</summary>
@@ -48,6 +67,15 @@ public sealed class ProjectileSystem : ISimTickable
     }
 
     public ProjectilePool Pool { get; }
+
+    /// <summary>Enemies and corpses this system's projectiles hit and damage (F2.5).</summary>
+    public CombatTargets? Combat { get; set; }
+
+    public long EnemyHits { get; private set; }
+
+    public long CorpseHits { get; private set; }
+
+    private readonly int[] _splash = new int[256];
 
     /// <summary>Raycast static props (player projectiles only; enemy projectiles use a coarse grid, F2.7).</summary>
     public bool CollideWithStatics { get; }
@@ -126,6 +154,29 @@ public sealed class ProjectileSystem : ISimTickable
                 }
             }
 
+            // Bodies: swarm enemies and corpses (spatial hashes).
+            var combat = Combat;
+            int hitEnemy = -1, hitCorpse = -1;
+            if (combat?.Enemies is { } enemies && enemies.RaycastEnemies(from, to, out int es, out float et) && et < bestT)
+            {
+                bestT = et;
+                hitEnemy = es;
+                hitPoint = from + (to - from) * et;
+                var n = hitPoint - enemies.Position[es];
+                hitNormal = n.LengthSquared() > 1e-6f ? n.Normalized() : -vel.Normalized();
+                surface = ImpactSurface.Enemy;
+            }
+            if (combat?.Corpses is { } corpses && corpses.RaycastCorpses(from, to, out int cs, out float ct2) && ct2 < bestT)
+            {
+                bestT = ct2;
+                hitCorpse = cs;
+                hitEnemy = -1;
+                hitPoint = from + (to - from) * ct2;
+                var n = hitPoint - corpses.Position[cs];
+                hitNormal = n.LengthSquared() > 1e-6f ? n.Normalized() : -vel.Normalized();
+                surface = ImpactSurface.Corpse;
+            }
+
             // Proximity fuse on the homing target (only if it comes before any world hit).
             if (homing)
             {
@@ -137,15 +188,18 @@ public sealed class ProjectileSystem : ISimTickable
                 if (ct < bestT && closest.DistanceSquaredTo(target.Position) <= fuse * fuse)
                 {
                     bestT = ct;
+                    hitCorpse = -1;
+                    hitEnemy = combat?.Enemies is { } en && homingId is > 0 and < 65536 ? en.SlotOf((ushort)homingId) : -1;
                     hitPoint = closest;
                     var away = closest - target.Position;
                     hitNormal = away.LengthSquared() > 1e-6f ? away.Normalized() : -vel.Normalized();
-                    surface = ImpactSurface.Target;
+                    surface = hitEnemy >= 0 ? ImpactSurface.Enemy : ImpactSurface.Target;
                 }
             }
 
             if (bestT <= 1f)
             {
+                if (combat is not null) ApplyHit(combat, s, hitEnemy, hitCorpse, hitPoint, vel);
                 _events?.Publish(new ProjectileImpact(hitPoint, hitNormal, surface, pool.VisualId[s], pool.OwnerId[s], pool.Damage[s], pool.DamageType[s]));
                 pool.Free(s);
                 impacts++;
@@ -159,5 +213,93 @@ public sealed class ProjectileSystem : ISimTickable
         ImpactsLastTick = impacts;
         TotalImpacts += impacts;
         LastTickMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+    }
+
+    /// <summary>
+    /// Direct damage to the body hit, then splash around the impact (F2.5). All numbers come from
+    /// <see cref="Bulwark.Sim.Combat.DamageResolver"/>; splash is kinetic with linear falloff and skips the
+    /// direct victim.
+    /// </summary>
+    private void ApplyHit(CombatTargets combat, int s, int hitEnemy, int hitCorpse, Vector3 point, Vector3 vel)
+    {
+        var pool = Pool;
+        float speed = vel.Length();
+        var dir = speed > 1e-4f ? vel / speed : Vector3.Forward;
+        var rules = combat.Rules;
+        var type = (Bulwark.Mech.DamageType)pool.DamageType[s];
+        int owner = pool.OwnerId[s];
+        var enemies = combat.Enemies;
+        var corpses = combat.Corpses;
+        int directEnemyNetId = -1;
+
+        if (hitEnemy >= 0 && enemies is not null && enemies.IsAlive(hitEnemy))
+        {
+            directEnemyNetId = enemies.NetId[hitEnemy];
+            var r = Resolve(combat, Bulwark.Sim.Combat.CombatantKind.Enemy, pool.Damage[s], type, pool.Impulse[s], enemies, hitEnemy, rules);
+            enemies.ApplyDamage(hitEnemy, r.Damage, r.Impulse, dir, owner);
+            EnemyHits++;
+        }
+        else if (hitCorpse >= 0 && corpses is not null && corpses.IsAlive(hitCorpse))
+        {
+            var r = Resolve(combat, Bulwark.Sim.Combat.CombatantKind.Corpse, pool.Damage[s], type, pool.Impulse[s], null, 0, rules);
+            corpses.ApplyDamage(hitCorpse, r.Damage, r.Impulse, dir);
+            CorpseHits++;
+            hitCorpse = corpses.IsAlive(hitCorpse) ? hitCorpse : -2; // gibbed: skip in splash
+        }
+
+        float radius = pool.SplashRadius[s];
+        if (radius <= 0f) return;
+        float splashDamage = pool.Damage[s];
+        float splashImpulse = pool.Impulse[s];
+        if (enemies is not null)
+        {
+            int n = enemies.EnemiesInRadius(point, radius, _splash);
+            for (int k = 0; k < n; k++)
+            {
+                int e = _splash[k];
+                if (!enemies.IsAlive(e) || enemies.NetId[e] == directEnemyNetId) continue;
+                var away = enemies.Position[e] - point;
+                float d = away.Length();
+                float f = Bulwark.Sim.Combat.DamageResolver.SplashFraction(d, radius, rules);
+                if (f <= 0f) continue;
+                var r = Resolve(combat, Bulwark.Sim.Combat.CombatantKind.Enemy, splashDamage * f, Bulwark.Mech.DamageType.Kinetic, splashImpulse * f, enemies, e, rules);
+                enemies.ApplyDamage(e, r.Damage, r.Impulse, d > 1e-4f ? away / d : Vector3.Up, owner);
+            }
+        }
+        if (corpses is not null)
+        {
+            int n = corpses.CorpsesInRadius(point, radius, _splash);
+            for (int k = 0; k < n; k++)
+            {
+                int c = _splash[k];
+                if (c == hitCorpse || !corpses.IsAlive(c)) continue;
+                var away = corpses.Position[c] - point;
+                float d = away.Length();
+                float f = Bulwark.Sim.Combat.DamageResolver.SplashFraction(d, radius, rules);
+                if (f <= 0f) continue;
+                var r = Resolve(combat, Bulwark.Sim.Combat.CombatantKind.Corpse, splashDamage * f, Bulwark.Mech.DamageType.Kinetic, splashImpulse * f, null, 0, rules);
+                corpses.ApplyDamage(c, r.Damage, r.Impulse, d > 1e-4f ? away / d : Vector3.Up);
+            }
+        }
+    }
+
+    private static Bulwark.Sim.Combat.DamageResult Resolve(CombatTargets combat, Bulwark.Sim.Combat.CombatantKind victim, float damage,
+        Bulwark.Mech.DamageType type, float impulse, Bulwark.Sim.Swarm.EnemySim? enemies, int slot, in Bulwark.Sim.Combat.CombatRules rules)
+    {
+        var e = new Bulwark.Sim.Combat.DamageEvent
+        {
+            Attacker = combat.Attacker,
+            Victim = victim,
+            Damage = damage,
+            Type = type,
+            Impulse = impulse,
+        };
+        if (enemies is not null)
+        {
+            ref readonly var stats = ref enemies.Types[enemies.TypeId[slot]];
+            e.KineticArmour = stats.KineticArmour;
+            e.EnergyArmour = stats.EnergyArmour;
+        }
+        return Bulwark.Sim.Combat.DamageResolver.Resolve(in e, in rules);
     }
 }

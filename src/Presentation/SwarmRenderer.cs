@@ -202,7 +202,7 @@ public partial class SwarmRenderer : Node3D
             float stride = t < _visuals.Length ? _visuals[t].Stride : 1.6f;
             float phase = e.AnimPhase[s] + MathF.Sqrt(v.X * v.X + v.Z * v.Z) * alpha * tickDt / stride;
             phase -= MathF.Floor(phase);
-            var custom = new Vector4(0f, phase, 0f, InstanceWriter.Jitter(e.NetId[s]));
+            var custom = new Vector4(0f, phase, e.HitFlash[s] / EnemySim.HitFlashSeconds, InstanceWriter.Jitter(e.NetId[s]));
             InstanceWriter.WriteYaw(b.Buffer.AsSpan(b.Cursor++ * Stride, Stride), pos, yaw, custom);
         }
 

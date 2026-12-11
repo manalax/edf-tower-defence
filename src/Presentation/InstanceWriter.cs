@@ -22,6 +22,15 @@ public static class InstanceWriter
     }
 
     /// <summary>Shortest-arc interpolation between two angles (radians).</summary>
+    /// <summary>Writes a full basis + origin + custom (16 floats, MultiMesh row-major layout).</summary>
+    public static void WriteBasis(Span<float> dst, in Basis b, Vector3 origin, Vector4 custom)
+    {
+        dst[0] = b.X.X; dst[1] = b.Y.X; dst[2] = b.Z.X; dst[3] = origin.X;
+        dst[4] = b.X.Y; dst[5] = b.Y.Y; dst[6] = b.Z.Y; dst[7] = origin.Y;
+        dst[8] = b.X.Z; dst[9] = b.Y.Z; dst[10] = b.Z.Z; dst[11] = origin.Z;
+        dst[12] = custom.X; dst[13] = custom.Y; dst[14] = custom.Z; dst[15] = custom.W;
+    }
+
     public static float LerpAngle(float from, float to, float t)
     {
         float d = MathF.IEEERemainder(to - from, MathF.Tau);

@@ -11,6 +11,8 @@ uniform int frame_count = 24;
 uniform vec3 eye_color : source_color = vec3(1.0, 0.5, 0.15);
 uniform float eye_energy = 4.0;
 uniform float tint_strength = 0.08;
+// Corpses (F2.5): darkened albedo.
+uniform float darken = 1.0;
 
 varying float v_tint;
 varying float v_flash;
@@ -30,7 +32,7 @@ void vertex() {
 
 void fragment() {
 	// Vertex colours are authored in sRGB; lighting needs linear.
-	vec3 base = pow(COLOR.rgb, vec3(2.2)) * (1.0 + tint_strength * v_tint);
+	vec3 base = pow(COLOR.rgb, vec3(2.2)) * (1.0 + tint_strength * v_tint) * darken;
 	ALBEDO = mix(base, vec3(1.0), clamp(v_flash, 0.0, 1.0));
 	EMISSION = eye_color * COLOR.a * eye_energy;
 	ROUGHNESS = 0.8;

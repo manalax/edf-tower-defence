@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/vfx/gore_vfx.gd" id="1_gore"]
+
+[node name="GoreVfx" type="Node3D"]
+script = ExtResource("1_gore")

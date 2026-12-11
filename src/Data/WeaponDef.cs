@@ -16,6 +16,10 @@ public partial class WeaponDef : DefBase
     [ExportGroup("Damage")]
     [Export] public DamageType DamageType { get; set; }
     [Export] public float Damage { get; set; }
+    /// <summary>Knockback, m/s given to a unit-mass body (corpses now; enemies/mechs from F2.8).</summary>
+    [Export] public float Impulse { get; set; }
+    /// <summary>Explosion radius, m (0 = no splash). Splash is kinetic with linear falloff (CombatRules).</summary>
+    [Export] public float SplashRadius { get; set; }
 
     [ExportGroup("Firing")]
     [Export] public float RoundsPerMinute { get; set; }
@@ -54,6 +58,8 @@ public partial class WeaponDef : DefBase
         Weight = Weight,
         DamageType = DamageType,
         Damage = Damage,
+        Impulse = Impulse,
+        SplashRadius = SplashRadius,
         RoundsPerMinute = RoundsPerMinute,
         MagazineSize = MagazineSize,
         ReloadSeconds = ReloadSeconds,
@@ -73,6 +79,8 @@ public partial class WeaponDef : DefBase
 
     protected override void ValidateFields(List<string> p)
     {
+        NonNegative(p, nameof(Impulse), Impulse);
+        NonNegative(p, nameof(SplashRadius), SplashRadius);
         if (((WeaponSlots)Slots & (WeaponSlots.Arms | WeaponSlots.Shoulder)) == 0) p.Add("Slots must allow at least one slot.");
         if ((Slots & ~(int)(WeaponSlots.Arms | WeaponSlots.Shoulder)) != 0) p.Add("Slots has unknown bits.");
         Positive(p, nameof(Weight), Weight);

@@ -45,6 +45,22 @@ public readonly record struct EnemyStats
 
     /// <summary>Fraction of residual body overlap resolved per tick (positional correction), 0..1.</summary>
     public float OverlapPush { get; init; }
+
+    /// <summary>Armour ratings (CombatRules curve, F2.5).</summary>
+    public float KineticArmour { get; init; }
+    public float EnergyArmour { get; init; }
+
+    /// <summary>Damage a corpse takes before it gibs (F2.5).</summary>
+    public float CorpseHp { get; init; }
+
+    /// <summary>Corpse collision radius, m.</summary>
+    public float CorpseRadius { get; init; }
+
+    /// <summary>Divides impulses on the corpse.</summary>
+    public float CorpseMass { get; init; }
+
+    /// <summary>Corpse height when lying down (pile height per layer), m.</summary>
+    public float CorpseThickness { get; init; }
 }
 
 /// <summary>

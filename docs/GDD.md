@@ -104,7 +104,7 @@ Hand weapons use **magazines with infinite reserve** (reload time is the limiter
 | Shield Projector | Shoulder | A directional energy shield that blocks enemy projectiles while held. |
 
 ### 3.6 Damage, knockdown and friendly fire
-- **Damage types:** Kinetic and Energy. Armour reduces each type separately. Explosions count as kinetic and add knockback.
+- **Damage types:** Kinetic and Energy. Armour reduces each type separately: damage × K / (K + armour), K = 1,000 (`CombatRules`), so 1,000 armour halves a hit and nothing is ever immune. Explosions count as kinetic and add knockback; splash falls off linearly to 25% at the edge of the radius.
 - **Knockback & knockdown:** every hit carries an impulse. If accumulated impulse exceeds `Stability` within a short window, the mech is **knocked down**: it topples in a physics-driven tumble, cannot act for ~1.5 s *(tune)*, then gets up. NPC infantry **ragdoll**.
 - **Friendly fire:**
   - Player → player: **25% damage**, full knockback/knockdown.
@@ -359,7 +359,7 @@ Granted by completing particular bonus objectives (§10.2). Secret items are sho
   - NPC ally projectiles: friendly green/teal.
   - Enemies: muted bodies with an emissive "weak point" or eye glow per faction.
 - Mechs are chunky and industrial, and parts are visually distinct by silhouette.
-- Corpses linger for a while (EDF-style piles) and fade out after a budgeted count.
+- Corpses are physical (EDF-style piles): bodies fall, slide and stack; enemies crawl over them (slowed) and shove them; mechs push through them; shots stop on them, knock them around and, past a low damage threshold, burst them into gore. A FIFO cap (500) sinks the oldest.
 - Audio: heavy servo/stomp foley, boost roar, distinct per-weapon sounds, enemy swarm "chorus" built from instanced/aggregated sound (not per-enemy voices).
 
 ---
@@ -436,6 +436,7 @@ Agreed with the owner during the design interview (2026-12-10):
 - HUD v1 (F1.8): thin-line tactical style (cyan normal, amber locks/caution, red redline/warnings); centre shows the lock box, primary-target brackets, missile lock pips + `LOCK n/N` counter and a lead indicator; AP (bar + big number), energy with the 30% redline marker, speed in km/h, BOOST tag and quick-boost readiness; weapon rows with ammo/magazine or energy cost and reload progress; REDLINE / RELOAD / NO LAUNCH warnings. Same HUD in 3P and 1P (the diegetic 1P frame comes later); stability meter deferred to F2.8; the HUD replaces the training dummies' lock tint. Agreed 2026-12-11.
 - Swarm core (F2.1): until FOB HP exists (F3.1) enemies stop and crowd at the FOB's arrival radius; until the flow field (F2.3) they walk straight and pass through obstacles; the Skitter moves at ~7 m/s *(tune)*; enemies are lockable by the FCS immediately (damage from F2.5); sandbox debug keys F6 (+100), Shift+F6 (+500), F7 (clear). Agreed 2026-12-11.
 - Flow field (F2.3): static obstacles come from level collision at map load (no bake step); **slope cost is deferred** (a deviation from §9.2 for now: the greybox's rolling hills cost nothing extra; revisit with real maps); integration uses eikonal fast marching for natural routes; enemies collide with solid cells and slide along walls; blocker cells are solid to movement but crossable in the field at their breach cost (40 m default), so a sealed FOB routes enemies into the cheapest blocker (attacking it arrives with F2.6/F3.4). Debug: F4 cycles flow arrows/heatmap, F8 toggles a 40 m test wall. Agreed 2026-12-11.
+- Combat (F2.5): armour is a rating curve (damage × 1000 / (1000 + armour)); missile splash 4 m, linear falloff to 25%; corpses are physical SoA bodies (crawled over and shoved by enemies, pushed by mechs, block and absorb shots, gib at 90 damage, FIFO cap 500, no lifetime); kill counter on the HUD (top-centre) and overlay, hit flash and hit-confirm tick. Agreed 2026-12-11.
 - Crowding (F2.4): enemies keep apart (separation + contact constraint) and flow around each other; arrived enemies hold position as solid bodies, and an enemy touching one within GoalRadius + 6 m also arrives. Arrival is a stop-gap until enemies attack the FOB (F3.1): when one side fills, later enemies press at the crowd's edge, which is accepted for now. Enemy↔mech separation waits for F2.6. Agreed 2026-12-11.
 - Swarm rendering (F2.2): until real art exists, enemies use a procedural placeholder Skitter (low-poly six-legged crawler, muted rust carapace, emissive eyes) with a procedural tripod-gait walk baked to a VAT; mesh LODs are deferred until real art (or F9.5); swarm shadows on unless they break the 60 FPS budget; per-instance variety = walk-phase offset (scaled to speed) and ±8% tint, no size jitter. Agreed 2026-12-11.
 
