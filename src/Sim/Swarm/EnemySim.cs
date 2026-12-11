@@ -52,6 +52,9 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     public readonly Vector3[] PrevPosition;
     public readonly Vector3[] Velocity;
     public readonly float[] Heading;
+
+    /// <summary>Heading at the previous tick (render interpolation).</summary>
+    public readonly float[] PrevHeading;
     public readonly byte[] TypeId;
     public readonly float[] Hp;
     public readonly EnemyState[] State;
@@ -85,6 +88,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         PrevPosition = new Vector3[capacity];
         Velocity = new Vector3[capacity];
         Heading = new float[capacity];
+        PrevHeading = new float[capacity];
         TypeId = new byte[capacity];
         Hp = new float[capacity];
         State = new EnemyState[capacity];
@@ -146,7 +150,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         if (hf is not null) position.Y = hf.Sample(position.X, position.Z) + type.Height;
         Position[slot] = PrevPosition[slot] = position;
         Velocity[slot] = Vector3.Zero;
-        Heading[slot] = 0f;
+        Heading[slot] = PrevHeading[slot] = 0f;
         TypeId[slot] = typeId;
         Hp[slot] = type.MaxHp;
         State[slot] = EnemyState.Advancing;
@@ -240,6 +244,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
             ref readonly var type = ref _types[TypeId[s]];
             var pos = Position[s];
             PrevPosition[s] = pos;
+            PrevHeading[s] = Heading[s];
             var vel = Velocity[s];
 
             if (State[s] == EnemyState.Advancing && goal is { } g)
@@ -280,7 +285,8 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
 
             float hspeed2 = vel.X * vel.X + vel.Z * vel.Z;
             if (hspeed2 > 1e-4f) Heading[s] = MathF.Atan2(-vel.X, -vel.Z); // Godot yaw: 0 faces −Z
-            AnimPhase[s] += MathF.Sqrt(hspeed2) * dt * 0.5f; // ~0.5 strides per metre
+            // Walk cycles: distance / stride (renderer wraps with fract; float precision is fine for hours).
+            AnimPhase[s] += MathF.Sqrt(hspeed2) * dt / (type.StrideLength > 0f ? type.StrideLength : 1.6f);
             StateTimer[s] += dt;
         }
         LastTickMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;

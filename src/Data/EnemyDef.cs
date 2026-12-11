@@ -25,6 +25,16 @@ public partial class EnemyDef : DefBase
     /// <summary>Per-individual speed spread, ± fraction.</summary>
     [Export(PropertyHint.Range, "0,0.5,0.01")] public float SpeedVariance { get; set; } = 0.1f;
 
+    [ExportGroup("Visual")]
+    /// <summary>Rest-pose mesh for the swarm renderer (UV2.x = vertex index for the VAT).</summary>
+    [Export] public Mesh? VisualMesh { get; set; }
+    /// <summary>Baked walk VAT (see scripts/tools/bake_skitter_vat.gd).</summary>
+    [Export] public Texture2D? VatTexture { get; set; }
+    [Export] public int VatFrames { get; set; } = 24;
+    /// <summary>Metres travelled per walk cycle.</summary>
+    [Export] public float StrideLength { get; set; } = 1.6f;
+    [Export] public Color EyeColor { get; set; } = new(1f, 0.5f, 0.15f);
+
     [ExportGroup("Economy")]
     [Export] public int KillPoints { get; set; } = 1;
 
@@ -39,6 +49,7 @@ public partial class EnemyDef : DefBase
         SpeedVariance = SpeedVariance,
         MaxHp = MaxHp,
         KillPoints = KillPoints,
+        StrideLength = StrideLength,
     };
 
     protected override void ValidateFields(List<string> p)
@@ -50,5 +61,7 @@ public partial class EnemyDef : DefBase
         Positive(p, nameof(Acceleration), Acceleration);
         if (SpeedVariance is < 0f or > 0.5f) p.Add("SpeedVariance must be in 0..0.5.");
         if (KillPoints < 0) p.Add("KillPoints must be >= 0.");
+        Positive(p, nameof(StrideLength), StrideLength);
+        if (VatTexture is not null && VatFrames < 1) p.Add("VatFrames must be >= 1 with a VAT texture.");
     }
 }

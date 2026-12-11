@@ -1,6 +1,8 @@
 [gd_resource type="Resource" script_class="EnemyDef" format=3]
 
 [ext_resource type="Script" path="res://src/Data/EnemyDef.cs" id="1_enemy"]
+[ext_resource type="ArrayMesh" path="res://assets/vat/skitter_mesh.res" id="2_mesh"]
+[ext_resource type="Texture2D" path="res://assets/vat/skitter_walk_vat.res" id="3_vat"]
 
 [resource]
 script = ExtResource("1_enemy")
@@ -14,3 +16,8 @@ MaxSpeed = 7.0
 Acceleration = 20.0
 SpeedVariance = 0.12
 KillPoints = 1
+VisualMesh = ExtResource("2_mesh")
+VatTexture = ExtResource("3_vat")
+VatFrames = 24
+StrideLength = 1.6
+EyeColor = Color(1, 0.5, 0.15, 1)

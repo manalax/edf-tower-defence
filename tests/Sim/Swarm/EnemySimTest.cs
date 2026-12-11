@@ -19,7 +19,7 @@ public class EnemySimTest
     internal static readonly EnemyStats Skitter = new()
     {
         Id = "enemy.skitter", SizeClass = EnemySizeClass.Small, Radius = 0.8f, Height = 0.9f, MaxSpeed = 7f,
-        Acceleration = 20f, SpeedVariance = 0.12f, MaxHp = 60f, KillPoints = 1,
+        Acceleration = 20f, SpeedVariance = 0.12f, MaxHp = 60f, KillPoints = 1, StrideLength = 1.6f,
     };
 
 #pragma warning disable GdUnit0501 // Godot math structs only
@@ -116,6 +116,20 @@ public class EnemySimTest
             AssertThat(rig.Sim.Heading[s]).IsEqualApprox(MathF.Atan2(-v.X, -v.Z), 1e-4f);
         }
         AssertThat(speeds.Max() - speeds.Min()).IsGreater(0.5f); // individuals really differ
+    }
+
+    [TestCase]
+    public void AnimPhaseAdvancesByDistanceOverStride()
+    {
+        var rig = new Rig();
+        ushort id = rig.Sim.Spawn(0, new Vector3(0, 0, -60));
+        int s = rig.Sim.SlotOf(id);
+        rig.Ticks(30); // reach full speed
+        float phase0 = rig.Sim.AnimPhase[s];
+        var p0 = rig.Sim.Position[s];
+        rig.Ticks(30);
+        float travelled = new Vector2(rig.Sim.Position[s].X - p0.X, rig.Sim.Position[s].Z - p0.Z).Length();
+        AssertThat(rig.Sim.AnimPhase[s] - phase0).IsEqualApprox(travelled / 1.6f, 1e-3f);
     }
 
     [TestCase]

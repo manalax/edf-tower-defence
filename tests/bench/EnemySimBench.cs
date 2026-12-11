@@ -23,7 +23,7 @@ public partial class EnemySimBench : Node, ISimTickable
 
     private const int WarmupTicks = 30;
     private EnemySim _enemies = null!;
-    private EnemyPlaceholderRenderer _renderer = null!;
+    private SwarmRenderer _renderer = null!;
     private byte _type;
     private readonly Random _rng = new(99);
     private long _ticks;
@@ -39,7 +39,7 @@ public partial class EnemySimBench : Node, ISimTickable
         foreach (var arg in OS.GetCmdlineUserArgs())
             if (arg.StartsWith("--target=") && int.TryParse(arg["--target=".Length..], out int t)) Target = t;
         _enemies = Bootstrap.Services.Get<EnemySim>();
-        _renderer = GetNode<EnemyPlaceholderRenderer>("../EnemyRenderer");
+        _renderer = GetNode<SwarmRenderer>("../EnemyRenderer");
         _type = _enemies.Types.TypeIdOf("enemy.skitter");
         CallDeferred(MethodName.Populate);
         Bootstrap.Services.Get<GameClock>().Register(this, EnemySim.TickOrder - 10);
@@ -100,7 +100,7 @@ public partial class EnemySimBench : Node, ISimTickable
         GD.Print($"BENCH enemy_sim: alive={_enemies.Count} frames={_frames} fps={_frames / _elapsed:0} respawned={_respawned}");
         GD.Print($"BENCH   sim ms/tick median={median:0.000} p95={p95:0.000} max={max:0.000} (budget {BudgetMs} ms, judged on median)");
         GD.Print($"BENCH   hash rebuild ms median={hash[_n / 2]:0.000}");
-        GD.Print($"BENCH   placeholder render ms/frame avg={_renderSum / _frames:0.000} max={_renderMax:0.000}");
+        GD.Print($"BENCH   swarm render ms/frame avg={_renderSum / _frames:0.000} max={_renderMax:0.000}");
         GD.Print($"BENCH   build: {(optimized ? "optimized" : "DEBUG (JIT optimizer off; numbers ~2x high)")}");
         GetTree().Quit(median <= BudgetMs ? 0 : 1);
     }

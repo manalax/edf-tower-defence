@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/levels/greybox/greybox.tscn" id="1_greybox"]
+[ext_resource type="Script" path="res://src/Presentation/SwarmRenderer.cs" id="2_renderer"]
+[ext_resource type="Script" path="res://tests/bench/SwarmRenderBench.cs" id="3_bench"]
+
+[node name="SwarmRenderBench" type="Node3D"]
+
+[node name="Greybox" parent="." instance=ExtResource("1_greybox")]
+
+[node name="SwarmRenderer" type="Node3D" parent="."]
+script = ExtResource("2_renderer")
+
+[node name="BenchCamera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.9781476, 0.2079117, 0, -0.2079117, 0.9781476, 0, 4, 70)
+current = true
+fov = 80.0
+far = 1500.0
+
+[node name="Bench" type="Node" parent="."]
+script = ExtResource("3_bench")

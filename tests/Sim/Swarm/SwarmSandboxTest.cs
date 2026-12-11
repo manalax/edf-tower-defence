@@ -26,7 +26,7 @@ public class SwarmSandboxTest
         await PhysicsFrames(root, 5);
         var enemies = Bootstrap.Services.Get<EnemySim>();
         var world = Bootstrap.Services.Get<SimWorld>();
-        var renderer = root.GetNode<EnemyPlaceholderRenderer>("EnemyRenderer");
+        var renderer = root.GetNode<SwarmRenderer>("EnemyRenderer");
         AssertThat(world.SpawnPoints.Length).IsGreaterEqual(1);
         AssertThat(world.Goal.HasValue).IsTrue();
 
@@ -51,19 +51,19 @@ public class SwarmSandboxTest
             var hf = world.HeightField!;
             AssertThat(MathF.Abs(enemies.Position[s].Y - (hf.Sample(enemies.Position[s].X, enemies.Position[s].Z) + 0.9f))).IsLess(0.01f);
         }
-        AssertThat(renderer.VisibleCount).IsEqual(100);
+        AssertThat(renderer.VisibleInstances).IsEqual(100);
 
         runner.SimulateKeyPress(Key.Shift);
         runner.SimulateKeyPressed(Key.F6);
         runner.SimulateKeyRelease(Key.Shift);
         await PhysicsFrames(root, 4);
         AssertThat(enemies.Count).IsEqual(600);
-        AssertThat(renderer.VisibleCount).IsEqual(600);
+        AssertThat(renderer.VisibleInstances).IsEqual(600);
 
         runner.SimulateKeyPressed(Key.F7);
         await PhysicsFrames(root, 4);
         AssertThat(enemies.Count).IsEqual(0);
-        AssertThat(renderer.VisibleCount).IsEqual(0);
+        AssertThat(renderer.VisibleInstances).IsEqual(0);
     }
 
     [TestCase]

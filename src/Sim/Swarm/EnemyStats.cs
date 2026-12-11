@@ -33,6 +33,9 @@ public readonly record struct EnemyStats
 
     /// <summary>Team points awarded on kill (F3.2).</summary>
     public int KillPoints { get; init; }
+
+    /// <summary>Metres travelled per walk cycle; AnimPhase advances distance / StrideLength (F2.2).</summary>
+    public float StrideLength { get; init; }
 }
 
 /// <summary>
