@@ -74,6 +74,7 @@ public class SwarmSandboxTest
         var runner = ISceneRunner.Load(SandboxScene, autoFree: true);
         var (root, _) = Find(runner);
         root.GetNode("LocalMechInput").Free();
+        root.GetNode("Mech").Free(); // FOB arrival only: no aggro target nearby (F2.6)
         await PhysicsFrames(root, 5);
         var enemies = Bootstrap.Services.Get<EnemySim>();
         var world = Bootstrap.Services.Get<SimWorld>();

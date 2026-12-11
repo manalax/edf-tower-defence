@@ -93,7 +93,7 @@ public partial class CorpseRenderer : Node3D
             float yaw = InstanceWriter.LerpAngle(c.PrevYaw[s], c.Yaw[s], alpha);
             float roll = c.PrevRoll[s] + (c.Roll[s] - c.PrevRoll[s]) * alpha;
             var basis = new Basis(Vector3.Up, yaw) * new Basis(Vector3.Back, roll); // roll about the body's long axis
-            var custom = new Vector4(1f, 0f, 0f, InstanceWriter.Jitter((uint)c.Seq[s]));
+            var custom = new Vector4(0f, 0f, 0f, InstanceWriter.Jitter((uint)c.Seq[s]));
             InstanceWriter.WriteBasis(_buffers[t].AsSpan(_counts[t]++ * Stride, Stride), basis, pos, custom);
         }
         int visible = 0;

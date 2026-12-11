@@ -13,6 +13,12 @@ public enum EnemyState : byte
 
     /// <summary>Arrived within the goal radius; stays put (F3.1 turns this into FOB attacks).</summary>
     AtGoal = 1,
+
+    /// <summary>Diverted from the flow field toward an aggro target (F2.6).</summary>
+    Engaging = 2,
+
+    /// <summary>Within melee reach of its target, biting (F2.6).</summary>
+    Attacking = 3,
 }
 
 public enum DespawnReason : byte
@@ -60,6 +66,12 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     public const int DefaultCapacity = 4096;
     public const float DefaultCellSize = 4f;
 
+    /// <summary>Each enemy re-thinks its target every this many ticks (staggered by NetId), ARCHITECTURE §4.2.</summary>
+    public const int DecisionSlices = 8;
+
+    /// <summary>Extra gap before an attacking enemy gives up the bite and closes in again, m.</summary>
+    public const float ReachHysteresis = 0.3f;
+
     /// <summary>Hit flash duration, s.</summary>
     public const float HitFlashSeconds = 0.12f;
 
@@ -106,6 +118,15 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     /// <summary>Corpse-pile height under the enemy last tick, m (slows it down while crawling).</summary>
     public readonly float[] PileHeight;
 
+    /// <summary>Aggro target id while Engaging/Attacking (0 = none, F2.6).</summary>
+    public readonly int[] TargetId;
+
+    /// <summary>Seconds into the current bite cycle (Attacking).</summary>
+    public readonly float[] AttackTimer;
+
+    /// <summary>Bite clip progress 0..1 (≥ 1 = clip finished), for the renderer.</summary>
+    public readonly float[] AttackPhase;
+
     private readonly int[] _active;
     private readonly int[] _activeIndex;
     private readonly int[] _free;
@@ -116,6 +137,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
 
     private readonly EnemyTypeTable _types;
     private readonly float _maxRadius;
+    private readonly float[] _radius; // per-slot body radius (hot-loop copy of the type's)
     private readonly SimWorld _world;
     private readonly EventBus? _events;
     private SpatialHash _hash;
@@ -142,7 +164,11 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         AnimPhase = new float[capacity];
         NetId = new ushort[capacity];
         HitFlash = new float[capacity];
+        _radius = new float[capacity];
         PileHeight = new float[capacity];
+        TargetId = new int[capacity];
+        AttackTimer = new float[capacity];
+        AttackPhase = new float[capacity];
         _active = new int[capacity];
         _activeIndex = new int[capacity];
         _free = new int[capacity];
@@ -168,6 +194,21 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     public double LastTickMs { get; private set; }
 
     public double LastHashMs { get; private set; }
+
+    /// <summary>Targets enemies aggro on and bite (F2.6; set by the bootstrap). Mechs are also solid bodies.</summary>
+    public Bulwark.Sim.Combat.AggroTargets? Targets { get; set; }
+
+    /// <summary>Damage rules for melee (F2.6).</summary>
+    public Bulwark.Sim.Combat.CombatRules Rules { get; set; } = Bulwark.Sim.Combat.CombatRules.Default;
+
+    /// <summary>Decision scans run last tick (time-sliced: ~1/<see cref="DecisionSlices"/> of enemies).</summary>
+    public int LastDecisions { get; private set; }
+
+    public int EngagedCount { get; private set; }
+
+    public int AttackingCount { get; private set; }
+
+    public long TotalBites { get; private set; }
 
     /// <summary>Corpse piles to crawl over (F2.5; set by the bootstrap).</summary>
     public IPileHeight? Piles { get; set; }
@@ -217,6 +258,10 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         AnimPhase[slot] = NextFloat();
         HitFlash[slot] = 0f;
         PileHeight[slot] = 0f;
+        _radius[slot] = type.Radius;
+        TargetId[slot] = 0;
+        AttackTimer[slot] = 0f;
+        AttackPhase[slot] = 1f;
         NetId[slot] = id;
         _slotByNetId[id] = slot;
         _activeIndex[slot] = Count;
@@ -314,6 +359,10 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         float contactR2 = contactR * contactR;
         bool separate = SeparationEnabled;
         long checks = 0;
+        SnapshotTargets(Targets);
+        bool hasTargets = _tCount > 0;
+        long tick = _tick++;
+        int decisions = 0, engaged = 0, attacking = 0;
 
         for (int i = 0; i < Count; i++)
         {
@@ -322,9 +371,47 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
             var pos = Position[s];
             var vel = Velocity[s];
 
-            if (State[s] != EnemyState.Advancing || goal is not { } g)
+            if (State[s] == EnemyState.AtGoal)
             {
-                // Idle (no goal) or arrived: holds position as a fixed body for the others.
+                // Arrived: holds position as a fixed body for the others.
+                Velocity[s] = Vector3.Zero;
+                StateTimer[s] += dt;
+                continue;
+            }
+
+            // Aggro (F2.6): leash every tick, re-pick targets on this enemy's decision slice.
+            int target = -1;
+            if (hasTargets)
+            {
+                if (TargetId[s] != 0)
+                {
+                    target = TargetIndexOf(TargetId[s]);
+                    if (target < 0 || HorizontalDistance(pos, _tFeet[target]) > type.AggroRadius * type.LeashFactor)
+                    {
+                        target = -1;
+                        Disengage(s);
+                    }
+                }
+                if ((NetId[s] + tick) % DecisionSlices == 0)
+                {
+                    decisions++;
+                    int picked = PickTarget(pos, in type);
+                    if (picked >= 0 && picked != target)
+                    {
+                        target = picked;
+                        TargetId[s] = _tId[picked];
+                        if (State[s] != EnemyState.Attacking) State[s] = EnemyState.Engaging;
+                    }
+                }
+            }
+            else if (TargetId[s] != 0)
+            {
+                Disengage(s);
+            }
+
+            if (target < 0 && goal is not { })
+            {
+                // No goal and no target: idle, a fixed body.
                 Velocity[s] = Vector3.Zero;
                 StateTimer[s] += dt;
                 continue;
@@ -341,7 +428,43 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
             float sepX = 0f, sepZ = 0f, pushX = 0f, pushZ = 0f, nX = 0f, nZ = 0f;
             bool touchesArrived = false;
             if (separate) checks += Neighbours(s, in type, out sepX, out sepZ, out pushX, out pushZ, out nX, out nZ, out touchesArrived);
+            // Aggro targets (mechs) are solid bodies for every moving enemy (F2.6).
+            if (hasTargets) TargetBodies(pos, in type, ref pushX, ref pushZ, ref nX, ref nZ);
 
+            float dirX, dirZ;
+            float speedScale = 1f;
+            if (target >= 0)
+            {
+                // Engaging / attacking: straight at the target (plus separation), bite when in reach.
+                var tf = _tFeet[target];
+                float tx0 = tf.X - pos.X, tz0 = tf.Z - pos.Z;
+                float td = MathF.Sqrt(tx0 * tx0 + tz0 * tz0);
+                float reach = type.Radius + _tRadius[target] + type.MeleeReach;
+                bool inReach = td <= reach + (State[s] == EnemyState.Attacking ? ReachHysteresis : 0f);
+                if (inReach)
+                {
+                    if (State[s] != EnemyState.Attacking)
+                    {
+                        State[s] = EnemyState.Attacking;
+                        AttackTimer[s] = 0f;
+                    }
+                    Bite(s, in type, _tRef[target], pos, tx0, tz0, td, dt);
+                    dirX = dirZ = 0f; // stand and bite (separation still spreads the ring)
+                    if (td > 1e-4f) Heading[s] = MathF.Atan2(-tx0, -tz0);
+                    attacking++;
+                }
+                else
+                {
+                    if (State[s] == EnemyState.Attacking) { State[s] = EnemyState.Engaging; AttackPhase[s] = 1f; }
+                    float inv0 = td > 1e-4f ? 1f / td : 0f;
+                    dirX = tx0 * inv0;
+                    dirZ = tz0 * inv0;
+                }
+                engaged++;
+            }
+            else
+            {
+            var g = goal!.Value;
             float dx = g.X - pos.X, dz = g.Z - pos.Z;
             float d2 = dx * dx + dz * dz;
             if (d2 <= goalR2 || (touchesArrived && d2 <= contactR2))
@@ -358,13 +481,23 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
             // Desired direction: the flow field (F2.3), else straight at the goal (no field yet, inside the goal
             // area, or unreachable); plus separation from neighbours, clamped to the enemy's speed.
             float inv = 1f / MathF.Sqrt(d2);
-            float dirX = dx * inv, dirZ = dz * inv;
+            dirX = dx * inv;
+            dirZ = dz * inv;
             if (flow is not null && flow.SampleDirection(pos.X, pos.Z, out float sx, out float sz)) { dirX = sx; dirZ = sz; }
-            dirX += sepX * type.SeparationWeight;
-            dirZ += sepZ * type.SeparationWeight;
+            }
+            // Biting enemies drop separation steering so a ring can pack around the target (hard contacts still
+            // apply); engaging ones near it use half, so they slide into gaps instead of being held off.
+            float sepW = State[s] switch
+            {
+                EnemyState.Attacking => 0f,
+                EnemyState.Engaging => type.SeparationWeight * 0.5f,
+                _ => type.SeparationWeight,
+            };
+            dirX += sepX * sepW;
+            dirZ += sepZ * sepW;
             float dl = MathF.Sqrt(dirX * dirX + dirZ * dirZ);
             if (dl > 1f) { dirX /= dl; dirZ /= dl; }
-            float speed = type.MaxSpeed * SpeedScale[s] * (PileHeight[s] > CrawlThreshold ? CrawlSpeedFactor : 1f);
+            float speed = type.MaxSpeed * SpeedScale[s] * speedScale * (PileHeight[s] > CrawlThreshold ? CrawlSpeedFactor : 1f);
             float tx = dirX * speed, tz = dirZ * speed;
             // Approach the desired velocity at Acceleration.
             float ex = tx - vel.X, ez = tz - vel.Z;
@@ -409,6 +542,8 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
                 if (flow.IsSolidAt(pos.X, nz)) vel.Z = 0f;
                 else pos.Z = nz;
             }
+            // Hard constraint: never inside an aggro target's body (crowd pressure from behind can't push in).
+            if (hasTargets) KeepOutOfTargets(ref pos, in type, flow);
             float pile = piles is not null ? piles.PileHeightAt(pos.X, pos.Z, type.Radius * 0.6f) : 0f;
             PileHeight[s] = pile;
             pos.Y = hf is not null ? hf.Sample(pos.X, pos.Z) + type.Height + pile : pos.Y;
@@ -417,13 +552,215 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
             Velocity[s] = vel;
 
             float hspeed2 = vel.X * vel.X + vel.Z * vel.Z;
-            if (hspeed2 > 1e-4f) Heading[s] = MathF.Atan2(-vel.X, -vel.Z); // Godot yaw: 0 faces −Z
+            if (hspeed2 > 1e-4f && State[s] != EnemyState.Attacking) Heading[s] = MathF.Atan2(-vel.X, -vel.Z); // Godot yaw: 0 faces −Z
             // Walk cycles: distance / stride (renderer wraps with fract; float precision is fine for hours).
             AnimPhase[s] += MathF.Sqrt(hspeed2) * dt / (type.StrideLength > 0f ? type.StrideLength : 1.6f);
             StateTimer[s] += dt;
         }
         LastNeighbourChecks = checks;
+        LastDecisions = decisions;
+        EngagedCount = engaged;
+        AttackingCount = attacking;
         LastTickMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+    }
+
+    // ---------------------------------------------------------------- aggro & melee (F2.6)
+
+    private long _tick;
+
+    // Per-tick snapshot of aggro targets (F2.6): plain arrays, so the per-enemy loops make no interface/interop calls.
+    private Bulwark.Sim.Combat.IAggroTarget[] _tRef = new Bulwark.Sim.Combat.IAggroTarget[8];
+    private Vector3[] _tFeet = new Vector3[8];
+    private float[] _tRadius = new float[8];
+    private float[] _tHeight = new float[8];
+    private int[] _tId = new int[8];
+    private Bulwark.Sim.Combat.TargetKind[] _tKind = new Bulwark.Sim.Combat.TargetKind[8];
+    private int _tCount;
+
+    private void SnapshotTargets(Bulwark.Sim.Combat.AggroTargets? targets)
+    {
+        _tCount = 0;
+        if (targets is null) return;
+        int n = targets.Count;
+        if (n > _tRef.Length)
+        {
+            int cap = Math.Max(n, _tRef.Length * 2); // rare: only when more targets register than ever before
+            Array.Resize(ref _tRef, cap);
+            Array.Resize(ref _tFeet, cap);
+            Array.Resize(ref _tRadius, cap);
+            Array.Resize(ref _tHeight, cap);
+            Array.Resize(ref _tId, cap);
+            Array.Resize(ref _tKind, cap);
+        }
+        for (int i = 0; i < n; i++)
+        {
+            var t = targets[i];
+            if (!t.IsAlive) continue;
+            int k = _tCount++;
+            _tRef[k] = t;
+            _tFeet[k] = t.FeetPosition;
+            _tRadius[k] = t.BodyRadius;
+            _tHeight[k] = t.BodyHeight;
+            _tId[k] = t.TargetId;
+            _tKind[k] = t.Kind;
+        }
+    }
+
+    private int TargetIndexOf(int id)
+    {
+        for (int i = 0; i < _tCount; i++)
+            if (_tId[i] == id) return i;
+        return -1;
+    }
+
+    private void Disengage(int s)
+    {
+        TargetId[s] = 0;
+        AttackPhase[s] = 1f;
+        AttackTimer[s] = 0f;
+        if (State[s] is EnemyState.Engaging or EnemyState.Attacking) State[s] = EnemyState.Advancing;
+    }
+
+    private static float HorizontalDistance(Vector3 a, Vector3 b)
+    {
+        float dx = a.X - b.X, dz = a.Z - b.Z;
+        return MathF.Sqrt(dx * dx + dz * dz);
+    }
+
+    /// <summary>Nearest live target of the first priority kind that has one within aggro range (Fob ends the search).</summary>
+    private int PickTarget(Vector3 pos, in EnemyStats type)
+    {
+        var priority = type.TargetPriority;
+        if (priority is null || type.AggroRadius <= 0f) return -1;
+        float r2 = type.AggroRadius * type.AggroRadius;
+        foreach (var kind in priority)
+        {
+            if (kind == Bulwark.Sim.Combat.TargetKind.Fob) return -1;
+            int best = -1;
+            float bestD2 = r2;
+            for (int i = 0; i < _tCount; i++)
+            {
+                if (_tKind[i] != kind) continue;
+                var f = _tFeet[i];
+                float dx = f.X - pos.X, dz = f.Z - pos.Z, d2 = dx * dx + dz * dz;
+                if (d2 <= bestD2) { bestD2 = d2; best = i; }
+            }
+            if (best >= 0) return best;
+        }
+        return -1;
+    }
+
+    /// <summary>Bite cycle: the clip plays for BiteClipSeconds, the hit lands at MeleeWindup, repeats every MeleeInterval.</summary>
+    private void Bite(int s, in EnemyStats type, Bulwark.Sim.Combat.IAggroTarget target, Vector3 pos, float tx, float tz, float td, float dt)
+    {
+        float before = AttackTimer[s];
+        float now = before + dt;
+        if (before < type.MeleeWindup && now >= type.MeleeWindup && type.MeleeDamage > 0f)
+        {
+            var e = new Bulwark.Sim.Combat.DamageEvent
+            {
+                Attacker = Bulwark.Sim.Combat.CombatantKind.Enemy,
+                Victim = target.CombatKind,
+                Damage = type.MeleeDamage,
+                Type = type.MeleeDamageType,
+                KineticArmour = target.KineticArmour,
+                EnergyArmour = target.EnergyArmour,
+                Impulse = type.MeleeImpulse,
+            };
+            var result = Bulwark.Sim.Combat.DamageResolver.Resolve(in e, Rules);
+            float inv = td > 1e-4f ? 1f / td : 0f;
+            var from = new Vector3(tx * inv, 0f, tz * inv);
+            var hit = new Vector3(pos.X + from.X * type.Radius, pos.Y, pos.Z + from.Z * type.Radius);
+            target.ApplyDamage(in result, hit, from, NetId[s]);
+            TotalBites++;
+        }
+        if (now >= type.MeleeInterval) now -= type.MeleeInterval;
+        AttackTimer[s] = now;
+        AttackPhase[s] = type.BiteClipSeconds > 0f ? now / type.BiteClipSeconds : 1f;
+    }
+
+    /// <summary>Aggro targets as fixed vertical cylinders: full overlap push + contact normal (enemies never overlap mechs).</summary>
+    private void TargetBodies(Vector3 pos, in EnemyStats type, ref float pushX, ref float pushZ, ref float nX, ref float nZ)
+    {
+        for (int i = 0; i < _tCount; i++)
+        {
+            var f = _tFeet[i];
+            float contact = type.Radius + _tRadius[i];
+            float dx = pos.X - f.X, dz = pos.Z - f.Z, d2 = dx * dx + dz * dz;
+            float cs = contact + ContactSlack;
+            if (d2 >= cs * cs) continue;
+            if (pos.Y + type.Height * 0.5f < f.Y || pos.Y - type.Height > f.Y + _tHeight[i]) continue; // above / below it
+            float d = MathF.Sqrt(d2);
+            float ux = d > 1e-4f ? dx / d : 1f, uz = d > 1e-4f ? dz / d : 0f;
+            float overlap = contact - d;
+            if (overlap > 0f) { pushX += ux * overlap; pushZ += uz * overlap; }
+            nX += ux;
+            nZ += uz;
+        }
+    }
+
+    private void KeepOutOfTargets(ref Vector3 pos, in EnemyStats type, Bulwark.Sim.Flow.FlowFieldSnapshot? flow)
+    {
+        for (int i = 0; i < _tCount; i++)
+        {
+            var f = _tFeet[i];
+            float contact = type.Radius + _tRadius[i];
+            float dx = pos.X - f.X, dz = pos.Z - f.Z, d2 = dx * dx + dz * dz;
+            if (d2 >= contact * contact) continue;
+            if (pos.Y + type.Height * 0.5f < f.Y || pos.Y - type.Height > f.Y + _tHeight[i]) continue;
+            float d = MathF.Sqrt(d2);
+            float ux = d > 1e-4f ? dx / d : 1f, uz = d > 1e-4f ? dz / d : 0f;
+            float nx = f.X + ux * contact, nz = f.Z + uz * contact;
+            if (flow is null || !flow.IsSolidAt(nx, nz)) { pos.X = nx; pos.Z = nz; }
+        }
+    }
+
+    /// <summary>
+    /// Enemies whose body touches a vertical cylinder (feet, radius, height) — the mech's crowd query for
+    /// <c>CrowdBlocking</c>. Uses the hash from the start of this tick (widened by <see cref="HashMargin"/>).
+    /// </summary>
+    public int CrowdContacts(Vector3 feet, float radius, float height, float slack, Span<int> results)
+    {
+        int n = 0;
+        float pad = radius + _maxRadius + slack + HashMargin;
+        int x0 = _hash.CellX(feet.X - pad), x1 = _hash.CellX(feet.X + pad);
+        int z0 = _hash.CellZ(feet.Z - pad), z1 = _hash.CellZ(feet.Z + pad);
+        for (int cz = z0; cz <= z1; cz++)
+            for (int cx = x0; cx <= x1; cx++)
+                foreach (int s in _hash.CellItems(cz * _hash.CellsX + cx))
+                {
+                    if (_activeIndex[s] < 0) continue;
+                    ref readonly var type = ref _types[TypeId[s]];
+                    var p = Position[s];
+                    if (p.Y + type.Height * 0.5f < feet.Y || p.Y - type.Height > feet.Y + height) continue;
+                    float r = radius + type.Radius + slack;
+                    float dx = p.X - feet.X, dz = p.Z - feet.Z;
+                    if (dx * dx + dz * dz > r * r) continue;
+                    if (n == results.Length) return n;
+                    results[n++] = s;
+                }
+        return n;
+    }
+
+    /// <summary>Moves an enemy by <paramref name="delta"/> (XZ) through the flow field's solid cells (mech shoves).</summary>
+    public void Shove(int slot, Vector3 delta)
+    {
+        if (_activeIndex[slot] < 0) return;
+        var p = Position[slot];
+        var flow = _world.Flow;
+        if (flow is null)
+        {
+            p.X += delta.X;
+            p.Z += delta.Z;
+        }
+        else
+        {
+            if (!flow.IsSolidAt(p.X + delta.X, p.Z)) p.X += delta.X;
+            if (!flow.IsSolidAt(p.X, p.Z + delta.Z)) p.Z += delta.Z;
+        }
+        var hf = _world.HeightField;
+        if (hf is not null) p.Y = hf.Sample(p.X, p.Z) + _types[TypeId[slot]].Height + PileHeight[slot];
+        Position[slot] = p;
     }
 
     // ---------------------------------------------------------------- combat (F2.5)
@@ -534,6 +871,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         touchesArrived = false;
         var p = PrevPosition[s];
         float R = type.SeparationRadius, R2 = R * R, invR = 1f / R;
+        float farR = MathF.Max(R, type.Radius + _maxRadius + ContactSlack), farR2 = farR * farR;
         int cx = _hash.CellX(p.X), cz = _hash.CellZ(p.Z);
         int used = 0, tested = 0;
         for (int k = 0; k < 9; k++)
@@ -542,15 +880,30 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
             int ox = k == 0 ? 0 : RingX[k - 1], oz = k == 0 ? 0 : RingZ[k - 1];
             int x = cx + ox, z = cz + oz;
             if ((uint)x >= (uint)_hash.CellsX || (uint)z >= (uint)_hash.CellsZ) continue;
-            var items = _hash.CellItems(z * _hash.CellsX + x);
-            for (int n = 0; n < items.Length; n++)
+            if (k > 0)
             {
+                // Skip ring cells entirely out of range: beyond the separation radius once the steering cap is
+                // full, and always beyond the contact range (largest possible contact).
+                float cellX0 = _hash.MinX + x * _hash.CellSize, cellZ0 = _hash.MinZ + z * _hash.CellSize;
+                float ddx = MathF.Max(0f, MathF.Max(cellX0 - p.X, p.X - (cellX0 + _hash.CellSize)));
+                float ddz = MathF.Max(0f, MathF.Max(cellZ0 - p.Z, p.Z - (cellZ0 + _hash.CellSize)));
+                float cellD2 = ddx * ddx + ddz * ddz;
+                float reach = used < MaxNeighbours ? R : type.Radius + _maxRadius + ContactSlack;
+                if (cellD2 >= reach * reach) continue;
+            }
+            _hash.CellRange(z * _hash.CellsX + x, out int start, out int end);
+            var items = _hash.Items;
+            var ix = _hash.ItemX;
+            var iz = _hash.ItemZ;
+            for (int n = start; n < end; n++)
+            {
+                // Hash positions = tick-start positions (= PrevPosition), streamed in cell order.
+                float ax = p.X - ix[n], az = p.Z - iz[n], d2 = ax * ax + az * az;
+                tested++;
+                if (d2 >= farR2) continue; // beyond both the separation radius and any contact: the common case
                 int o = items[n];
                 if (o == s) continue;
-                tested++;
-                var q = PrevPosition[o];
-                float ax = p.X - q.X, az = p.Z - q.Z, d2 = ax * ax + az * az;
-                float contact = type.Radius + _types[TypeId[o]].Radius;
+                float contact = type.Radius + _radius[o];
                 bool steer = d2 < R2 && used < MaxNeighbours;
                 float cs = contact + ContactSlack;
                 if (!steer && d2 >= cs * cs) continue; // contacts are always resolved; steering is capped

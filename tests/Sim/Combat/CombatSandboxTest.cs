@@ -93,7 +93,10 @@ public class CombatSandboxTest
             }
             AssertThat(root.GetNode<CorpseRenderer>("CorpseRenderer").VisibleInstances).IsEqual(corpses.Count);
 
-            // Shoot the pile: corpses get knocked around and gib into gore.
+            // Shoot the pile: corpses get knocked around and gib into gore. Clear the survivors first: since F2.6
+            // they crowd the mech and would soak up the rounds.
+            enemies.Clear();
+            await PhysicsFrames(root, 2);
             var gore = root.GetNode("GoreVfx");
             int gibsBefore = (int)corpses.TotalGibbed;
             var target = corpses.Position[corpses.ActiveSlot(0)];

@@ -18,7 +18,7 @@ using Godot;
 /// <see cref="DefCatalog"/>. A loadout that can't launch (unknown part, overweight, bad slot) leaves
 /// the mech inert and unregistered, so the host rejects its pilot's commands.</para>
 /// </summary>
-public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHost, Bulwark.Sim.Corpses.IBodyPusher
+public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHost, Bulwark.Sim.Corpses.IBodyPusher, Bulwark.Sim.Combat.IAggroTarget
 {
     public const uint LayerTerrain = 1u << 0;
     public const uint LayerStaticWorld = 1u << 1;
@@ -121,6 +121,48 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
 
     public float PusherHeight => 4f;
 
+    // IAggroTarget (F2.6): enemies aggro on, surround and bite the mech.
+    private Bulwark.Sim.Combat.AggroTargets? _aggro;
+    private Bulwark.Sim.Swarm.EnemySim? _enemies;
+    private Bulwark.Core.EventBus? _events;
+    private readonly int[] _crowdSlots = new int[64];
+    private readonly CrowdContact[] _crowd = new CrowdContact[64];
+    private float _dashTime;
+
+    /// <summary>How long after a quick-boost the mech counts as dashing (ploughs through crowds), s.</summary>
+    public const float DashCrowdSeconds = 0.35f;
+
+    public int TargetId => PeerId;
+
+    public Bulwark.Sim.Combat.TargetKind Kind => Bulwark.Sim.Combat.TargetKind.Player;
+
+    public Vector3 FeetPosition => GlobalPosition;
+
+    public float BodyRadius => PusherRadius;
+
+    public float BodyHeight => PusherHeight;
+
+    public bool IsAlive => Launched && IsInsideTree();
+
+    public float KineticArmour => Assembly?.Body.KineticArmour ?? 0f;
+
+    public float EnergyArmour => Assembly?.Body.EnergyArmour ?? 0f;
+
+    public Bulwark.Sim.Combat.CombatantKind CombatKind => Bulwark.Sim.Combat.CombatantKind.Player;
+
+    /// <summary>Enemies the crowd query found touching the mech last physics step (debug/tests).</summary>
+    public int CrowdContactCount { get; private set; }
+
+    /// <summary>True if the swarm blocked the last move (tests/HUD).</summary>
+    public bool CrowdBlocked { get; private set; }
+
+    public void ApplyDamage(in Bulwark.Sim.Combat.DamageResult result, Vector3 hitPoint, Vector3 fromDir, int attackerId)
+    {
+        if (result.Damage <= 0f) return;
+        CurrentAP = MathF.Max(0f, CurrentAP - result.Damage); // 0 AP → Downed arrives in F2.9
+        _events?.Publish(new Bulwark.Sim.Combat.MechDamaged(PeerId, result.Damage, hitPoint, fromDir, CurrentAP));
+    }
+
     /// <summary>Body yaw change during the last physics step, rad (debug/test stat).</summary>
     public float LastYawStep { get; private set; }
 
@@ -151,6 +193,10 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
             _registry.Register(PeerId, this);
         if (Bootstrap.Services.TryGet(out _corpses))
             _corpses.Pushers.Add(this);
+        if (Bootstrap.Services.TryGet(out _aggro))
+            _aggro.Add(this);
+        Bootstrap.Services.TryGet(out _enemies);
+        Bootstrap.Services.TryGet(out _events);
         Bootstrap.Services.TryGet(out _targets);
         Bootstrap.Services.TryGet(out _world);
         if (Bootstrap.Services.TryGet<DebugStats>(out var stats))
@@ -183,6 +229,7 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
     {
         _registry?.Unregister(PeerId, this);
         _corpses?.Pushers.Remove(this);
+        _aggro?.Remove(this);
         if (Bootstrap.Services.TryGet<DebugStats>(out var stats))
             stats.RemoveCategory($"Mech p{PeerId}");
     }
@@ -211,6 +258,7 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
         float before = _state.BodyYaw;
         MechMotor.Step(ref _state, ref _energy, intent, Stats, EnergyStats, grounded, dt);
         LastYawStep = MechMotor.AngleDelta(before, _state.BodyYaw);
+        ResolveCrowd(dt);
 
         Velocity = _state.Velocity;
         MoveAndSlide();
@@ -226,6 +274,39 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
             _energyPctStat!.Value = _energy.Fraction(EnergyStats) * 100f;
             _redlineStat!.Value = _energy.Redlined ? 1 : 0;
             _boostingStat!.Value = _state.Boosting ? 1 : 0;
+        }
+    }
+
+    /// <summary>
+    /// Swarm vs mech (F2.6): enemies touching the mech either get shoved out of its way or, if the crowd ahead is
+    /// too dense for the current push strength (walk / hold-boost / dash), block the move. Enemies never overlap.
+    /// </summary>
+    private void ResolveCrowd(float dt)
+    {
+        CrowdContactCount = 0;
+        CrowdBlocked = false;
+        if (_dashTime > 0f) _dashTime -= dt;
+        if (_state.QuickBoosted) _dashTime = DashCrowdSeconds;
+        var enemies = _enemies;
+        if (enemies is null || enemies.Count == 0) return;
+        var feet = GlobalPosition;
+        int n = enemies.CrowdContacts(feet, PusherRadius, PusherHeight, 0.15f, _crowdSlots);
+        CrowdContactCount = n;
+        if (n == 0) return;
+        for (int i = 0; i < n; i++)
+        {
+            int s = _crowdSlots[i];
+            _crowd[i] = new CrowdContact { Position = enemies.Position[s], Radius = enemies.Types[enemies.TypeId[s]].Radius, Height = enemies.Types[enemies.TypeId[s]].Height };
+        }
+        var vel = _state.Velocity;
+        bool shove = CrowdBlocking.Resolve(feet, PusherRadius, ref vel, _state.Boosting, _dashTime > 0f, _crowd.AsSpan(0, n), out _);
+        CrowdBlocked = !shove && new Vector2(vel.X - _state.Velocity.X, vel.Z - _state.Velocity.Z).LengthSquared() > 1e-4f;
+        _state.Velocity = vel;
+        var moveFor = shove ? vel : Vector3.Zero;
+        for (int i = 0; i < n; i++)
+        {
+            var delta = CrowdBlocking.PushOut(feet, PusherRadius, _crowd[i], moveFor, dt);
+            if (delta != Vector3.Zero) enemies.Shove(_crowdSlots[i], delta);
         }
     }
 

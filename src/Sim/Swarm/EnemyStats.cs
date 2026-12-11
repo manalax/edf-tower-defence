@@ -61,6 +61,34 @@ public readonly record struct EnemyStats
 
     /// <summary>Corpse height when lying down (pile height per layer), m.</summary>
     public float CorpseThickness { get; init; }
+
+    // ---- Aggro & melee (F2.6, GDD §8.2) ----
+
+    /// <summary>Targets within this distance divert the enemy from the flow field, m.</summary>
+    public float AggroRadius { get; init; }
+
+    /// <summary>Leash range = AggroRadius × this.</summary>
+    public float LeashFactor { get; init; }
+
+    /// <summary>Target kinds in priority order; <see cref="Bulwark.Sim.Combat.TargetKind.Fob"/> ends the search.</summary>
+    public Bulwark.Sim.Combat.TargetKind[]? TargetPriority { get; init; }
+
+    public float MeleeDamage { get; init; }
+    public Bulwark.Mech.DamageType MeleeDamageType { get; init; }
+
+    /// <summary>Seconds between bites.</summary>
+    public float MeleeInterval { get; init; }
+
+    /// <summary>Seconds into a bite when it lands.</summary>
+    public float MeleeWindup { get; init; }
+
+    /// <summary>Gap beyond touching within which bites land, m.</summary>
+    public float MeleeReach { get; init; }
+
+    public float MeleeImpulse { get; init; }
+
+    /// <summary>Length of the bite animation clip, s.</summary>
+    public float BiteClipSeconds { get; init; }
 }
 
 /// <summary>

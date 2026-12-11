@@ -1,6 +1,7 @@
 namespace Bulwark.Data;
 
 using System.Collections.Generic;
+using Bulwark.Mech;
 using Bulwark.Sim.Swarm;
 using Godot;
 
@@ -36,6 +37,20 @@ public partial class EnemyDef : DefBase
     /// <summary>Fraction of residual body overlap resolved per tick.</summary>
     [Export(PropertyHint.Range, "0,1,0.05")] public float OverlapPush { get; set; } = 0.8f;
 
+    [ExportGroup("Aggro & melee")]
+    [Export] public float AggroRadius { get; set; } = 25f;
+    /// <summary>Leash range = AggroRadius × this.</summary>
+    [Export] public float LeashFactor { get; set; } = 1.5f;
+    /// <summary>Comma-separated priority: Player, Squad, Emplacement, Fob ("Fob" alone = never diverts).</summary>
+    [Export] public string TargetPriority { get; set; } = "Player,Squad,Emplacement,Fob";
+    [Export] public float MeleeDamage { get; set; } = 90f;
+    [Export] public DamageType MeleeDamageType { get; set; }
+    [Export] public float MeleeInterval { get; set; } = 1f;
+    [Export] public float MeleeWindup { get; set; } = 0.25f;
+    [Export] public float MeleeReach { get; set; } = 1.0f;
+    [Export] public float MeleeImpulse { get; set; }
+    [Export] public float BiteClipSeconds { get; set; } = 0.4f;
+
     [ExportGroup("Corpse")]
     /// <summary>Damage a corpse takes before it bursts into gore.</summary>
     [Export] public float CorpseHp { get; set; } = 90f;
@@ -53,6 +68,8 @@ public partial class EnemyDef : DefBase
     /// <summary>Baked walk VAT (see scripts/tools/bake_skitter_vat.gd).</summary>
     [Export] public Texture2D? VatTexture { get; set; }
     [Export] public int VatFrames { get; set; } = 24;
+    /// <summary>Bite clip frames appended to the VAT (F2.6; 0 = none).</summary>
+    [Export] public int BiteFrames { get; set; } = 12;
     /// <summary>Metres travelled per walk cycle.</summary>
     [Export] public float StrideLength { get; set; } = 1.6f;
     [Export] public Color EyeColor { get; set; } = new(1f, 0.5f, 0.15f);
@@ -81,7 +98,30 @@ public partial class EnemyDef : DefBase
         CorpseRadius = CorpseRadius,
         CorpseMass = CorpseMass,
         CorpseThickness = CorpseThickness,
+        AggroRadius = AggroRadius,
+        LeashFactor = LeashFactor,
+        TargetPriority = ParsePriority(TargetPriority, out _),
+        MeleeDamage = MeleeDamage,
+        MeleeDamageType = MeleeDamageType,
+        MeleeInterval = MeleeInterval,
+        MeleeWindup = MeleeWindup,
+        MeleeReach = MeleeReach,
+        MeleeImpulse = MeleeImpulse,
+        BiteClipSeconds = BiteClipSeconds,
     };
+
+    /// <summary>Parses "Player,Squad,..." (case-insensitive); unknown names are reported.</summary>
+    public static Bulwark.Sim.Combat.TargetKind[] ParsePriority(string text, out string? error)
+    {
+        error = null;
+        var list = new List<Bulwark.Sim.Combat.TargetKind>();
+        foreach (var raw in (text ?? "").Split(',', System.StringSplitOptions.RemoveEmptyEntries | System.StringSplitOptions.TrimEntries))
+        {
+            if (System.Enum.TryParse<Bulwark.Sim.Combat.TargetKind>(raw, true, out var kind)) list.Add(kind);
+            else error = $"Unknown target kind '{raw}'.";
+        }
+        return list.ToArray();
+    }
 
     protected override void ValidateFields(List<string> p)
     {
@@ -102,6 +142,16 @@ public partial class EnemyDef : DefBase
         Positive(p, nameof(CorpseRadius), CorpseRadius);
         Positive(p, nameof(CorpseMass), CorpseMass);
         Positive(p, nameof(CorpseThickness), CorpseThickness);
+        NonNegative(p, nameof(AggroRadius), AggroRadius);
+        if (LeashFactor < 1f) p.Add("LeashFactor must be >= 1.");
+        ParsePriority(TargetPriority, out var priorityError);
+        if (priorityError is not null) p.Add(priorityError);
+        NonNegative(p, nameof(MeleeDamage), MeleeDamage);
+        Positive(p, nameof(MeleeInterval), MeleeInterval);
+        if (MeleeWindup < 0f || MeleeWindup > MeleeInterval) p.Add("MeleeWindup must be in 0..MeleeInterval.");
+        NonNegative(p, nameof(MeleeReach), MeleeReach);
+        NonNegative(p, nameof(MeleeImpulse), MeleeImpulse);
+        Positive(p, nameof(BiteClipSeconds), BiteClipSeconds);
         if (VatTexture is not null && VatFrames < 1) p.Add("VatFrames must be >= 1 with a VAT texture.");
     }
 }

@@ -103,6 +103,7 @@ public partial class SwarmRenderer : Node3D
                     var mat = new ShaderMaterial { Shader = shader };
                     mat.SetShaderParameter("vat_texture", def.VatTexture);
                     mat.SetShaderParameter("frame_count", def.VatFrames);
+                    mat.SetShaderParameter("bite_frames", def.BiteFrames);
                     mat.SetShaderParameter("eye_color", def.EyeColor);
                     visual.Material = mat;
                 }
@@ -202,7 +203,15 @@ public partial class SwarmRenderer : Node3D
             float stride = t < _visuals.Length ? _visuals[t].Stride : 1.6f;
             float phase = e.AnimPhase[s] + MathF.Sqrt(v.X * v.X + v.Z * v.Z) * alpha * tickDt / stride;
             phase -= MathF.Floor(phase);
-            var custom = new Vector4(0f, phase, e.HitFlash[s] / EnemySim.HitFlashSeconds, InstanceWriter.Jitter(e.NetId[s]));
+            float clip = 0f;
+            if (e.State[s] == EnemyState.Attacking && e.AttackPhase[s] < 1f)
+            {
+                // Bite clip (F2.6): advance smoothly between ticks, clamped at the end of the clip.
+                float clipLen = e.Types[e.TypeId[s]].BiteClipSeconds;
+                clip = 1f;
+                phase = MathF.Min(0.999f, e.AttackPhase[s] + (clipLen > 0f ? alpha * tickDt / clipLen : 0f));
+            }
+            var custom = new Vector4(clip, phase, e.HitFlash[s] / EnemySim.HitFlashSeconds, InstanceWriter.Jitter(e.NetId[s]));
             InstanceWriter.WriteYaw(b.Buffer.AsSpan(b.Cursor++ * Stride, Stride), pos, yaw, custom);
         }
 

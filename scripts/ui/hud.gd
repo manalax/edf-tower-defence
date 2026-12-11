@@ -10,6 +10,7 @@ var _status: Control
 var _weapons: Control
 var _warnings: Control
 var _top: Control
+var _damage: Control
 var _bootstrap: Node
 
 
@@ -21,6 +22,7 @@ func _ready() -> void:
 	_weapons = _add_panel("Weapons", preload("res://scripts/ui/hud_weapons.gd"))
 	_warnings = _add_panel("Warnings", preload("res://scripts/ui/hud_warnings.gd"))
 	_top = _add_panel("Top", preload("res://scripts/ui/hud_top.gd"))
+	_damage = _add_panel("Damage", preload("res://scripts/ui/hud_damage.gd"))
 
 
 func _add_panel(panel_name: String, script: Script) -> Control:
@@ -35,7 +37,7 @@ func _process(_delta: float) -> void:
 	mech = _bootstrap.GetLocalMech() if _bootstrap else null
 	if mech != null and not is_instance_valid(mech):
 		mech = null
-	for panel in [_center, _status, _weapons, _warnings, _top]:
+	for panel in [_center, _status, _weapons, _warnings, _top, _damage]:
 		panel.mech = mech
 	visible = mech != null
 
@@ -48,5 +50,6 @@ func get_state() -> Dictionary:
 	s.merge(_weapons.state)
 	s.merge(_warnings.state)
 	s.merge(_top.state)
+	s.merge(_damage.state)
 	s["root_size"] = _center.get_viewport_rect().size
 	return s

@@ -94,6 +94,17 @@ public partial class Bootstrap : Node
         Debug.AddProvider("Swarm", "neighbour checks", () => enemies.LastNeighbourChecks);
         Debug.AddProvider("Swarm", "killed total", () => enemies.TotalKilled);
 
+        // Aggro & melee (F2.6): mechs register as aggro targets; enemies bite through DamageResolver.
+        var aggro = new AggroTargets();
+        Services.Register(aggro);
+        Services.Register(new DamageFeed(Events));
+        enemies.Targets = aggro;
+        enemies.Rules = catalog.CombatRules;
+        Debug.AddProvider("Swarm", "engaged", () => enemies.EngagedCount);
+        Debug.AddProvider("Swarm", "attacking", () => enemies.AttackingCount);
+        Debug.AddProvider("Swarm", "decisions/tick", () => enemies.LastDecisions);
+        Debug.AddProvider("Swarm", "bites total", () => enemies.TotalBites);
+
         // Combat (F2.5): corpses, kill stats, damage targets for player projectiles.
         var corpses = new CorpseSim(enemyTypes, world, Events) { Enemies = enemies };
         enemies.Piles = corpses;
@@ -160,6 +171,21 @@ public partial class Bootstrap : Node
         var sum = Vector3.Zero;
         for (int i = 0; i < c.Count; i++) sum += c.Position[c.ActiveSlot(i)];
         return sum / c.Count;
+    }
+
+    /// <summary>
+    /// Recent hits on a mech for the HUD (F2.6): an array of [from_x, from_z, amount, age_ms] arrays, newest first,
+    /// at most 1 s old. from = unit direction attacker → mech in world XZ.
+    /// </summary>
+    public Godot.Collections.Array GetRecentDamage(int peerId)
+    {
+        var rows = new Godot.Collections.Array();
+        if (!Services.TryGet(out DamageFeed? feed)) return rows;
+        Span<(Vector3 From, float Amount, double AgeMs)> buf = stackalloc (Vector3, float, double)[8];
+        int n = feed.Recent(peerId, 1000.0, buf);
+        for (int i = 0; i < n; i++)
+            rows.Add(new Godot.Collections.Array { buf[i].From.X, buf[i].From.Z, buf[i].Amount, buf[i].AgeMs });
+        return rows;
     }
 
     /// <summary>Total enemies killed (HUD).</summary>

@@ -512,7 +512,7 @@ public sealed class CorpseSim : ISimTickable, IPileHeight
             for (int x = Math.Max(0, cx - 1); x <= Math.Min(hash.CellsX - 1, cx + 1); x++)
                 foreach (int e in hash.CellItems(z * hash.CellsX + x))
                 {
-                    if (!enemies.IsAlive(e) || enemies.State[e] != EnemyState.Advancing) continue;
+                    if (!enemies.IsAlive(e) || enemies.State[e] is not (EnemyState.Advancing or EnemyState.Engaging)) continue;
                     var ep = enemies.Position[e];
                     float r = radius + enemies.Types[enemies.TypeId[e]].Radius;
                     float dx = pos.X - ep.X, dz = pos.Z - ep.Z;

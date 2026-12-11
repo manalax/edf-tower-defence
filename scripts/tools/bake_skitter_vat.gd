@@ -8,7 +8,9 @@
 ##                                     COLOR.a = emissive mask (eyes).
 ##   assets/vat/skitter_walk_vat.res   ImageTexture, FORMAT_RGBAH, width = vertex count,
 ##                                     rows 0..F-1 = position offsets (animated - rest),
-##                                     rows F..2F-1 = animated normals.
+##                                     rows F..2F-1 = animated normals;
+##                                     then the bite clip (F2.6, B frames, not looping):
+##                                     rows 2F..2F+B-1 = positions, 2F+B..2F+2B-1 = normals.
 ##   assets/vat/skitter_dead_vat.res   Same layout, one frame: the dead pose (legs curled under the belly;
 ##                                     the corpse renderer flips the body onto its back). F2.5.
 ## Real art later replaces the mesh/pose source; the texture layout and shader stay the same.
@@ -20,6 +22,11 @@ const VAT_PATH := "res://assets/vat/skitter_walk_vat.res"
 const DEAD_PATH := "res://assets/vat/skitter_dead_vat.res"
 const DEAD_CURL := deg_to_rad(55.0)
 const FRAMES := 24
+const BITE_FRAMES := 12
+const BITE_REAR := deg_to_rad(25.0)
+const BITE_SNAP := deg_to_rad(-12.0)
+const BITE_LUNGE := 0.35
+const BITE_LEG_LIFT := deg_to_rad(22.0)
 
 const CARAPACE := Color(0.46, 0.29, 0.22, 0.0)
 const CARAPACE_DARK := Color(0.36, 0.22, 0.17, 0.0)
@@ -57,7 +64,7 @@ func _initialize() -> void:
 	arrays[Mesh.ARRAY_INDEX] = _indices
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 
-	var img := Image.create_empty(n, FRAMES * 2, false, Image.FORMAT_RGBAH)
+	var img := Image.create_empty(n, FRAMES * 2 + BITE_FRAMES * 2, false, Image.FORMAT_RGBAH)
 	var max_offset := 0.0
 	for f in FRAMES:
 		var t := float(f) / FRAMES
@@ -69,6 +76,17 @@ func _initialize() -> void:
 			max_offset = maxf(max_offset, off.length())
 			img.set_pixel(v, f, Color(off.x, off.y, off.z, 0.0))
 			img.set_pixel(v, FRAMES + f, Color(nrm.x, nrm.y, nrm.z, 0.0))
+	# Bite clip: first and last frames are the rest pose.
+	for f in BITE_FRAMES:
+		var t := float(f) / float(BITE_FRAMES - 1)
+		for v in n:
+			var xf := _bite_transform(_vertex_part[v], t)
+			var p: Vector3 = xf * _positions[v]
+			var nrm: Vector3 = (xf.basis * _normals[v]).normalized()
+			var off := p - _positions[v]
+			max_offset = maxf(max_offset, off.length())
+			img.set_pixel(v, FRAMES * 2 + f, Color(off.x, off.y, off.z, 0.0))
+			img.set_pixel(v, FRAMES * 2 + BITE_FRAMES + f, Color(nrm.x, nrm.y, nrm.z, 0.0))
 	var tex := ImageTexture.create_from_image(img)
 
 	# Dead pose: one frame, legs curled.
@@ -191,3 +209,36 @@ func _box(part: int, center: Vector3, half_axes: Basis, color: Color) -> void:
 				_uv2.append(Vector2(float(_positions.size() - 1), 0.0))
 				_vertex_part.append(part)
 			_indices.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
+
+
+## Bite clip at t (0..1): rear up (to 40%), lunge forward with the head snapping down (to 60%), settle back.
+func _bite_transform(part_index: int, t: float) -> Transform3D:
+	var part: Dictionary = _parts[part_index]
+	var pitch := 0.0
+	var lunge := 0.0
+	if t < 0.4:
+		var u := smoothstep(0.0, 1.0, t / 0.4)
+		pitch = BITE_REAR * u
+	elif t < 0.6:
+		var u := smoothstep(0.0, 1.0, (t - 0.4) / 0.2)
+		pitch = lerpf(BITE_REAR, BITE_SNAP, u)
+		lunge = BITE_LUNGE * u
+	else:
+		var u := smoothstep(0.0, 1.0, (t - 0.6) / 0.4)
+		pitch = lerpf(BITE_SNAP, 0.0, u)
+		lunge = lerpf(BITE_LUNGE, 0.0, u)
+	# Pitch about the rear hips so the back legs stay planted; +X rotation lifts the head (-Z).
+	var pivot := Vector3(0, -0.2, 0.3)
+	var body := Transform3D(Basis.IDENTITY, Vector3(0, 0, -lunge)) * Transform3D(Basis.IDENTITY, pivot) \
+		* Transform3D(Basis(Vector3(1, 0, 0), pitch), Vector3.ZERO) * Transform3D(Basis.IDENTITY, -pivot)
+	if part.kind == "body":
+		return body
+	var hip: Vector3 = part.pivot
+	var side: float = part.outward.x
+	# Front legs reach up and out while rearing; the others follow the body.
+	var lift := 0.0
+	if hip.z < -0.2:
+		lift = BITE_LEG_LIFT * clampf(pitch / BITE_REAR, 0.0, 1.0)
+	var leg := Transform3D(Basis.IDENTITY, hip) * Transform3D(Basis(Vector3(0, 0, 1), lift * side), Vector3.ZERO) \
+		* Transform3D(Basis.IDENTITY, -hip)
+	return body * leg

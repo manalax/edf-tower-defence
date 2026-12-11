@@ -8,6 +8,9 @@ const LIGHT_POOL_SIZE := 6
 const FLASH_TIME := 0.08
 
 @export var relay_path: NodePath
+## CombatEventRelay (F2.6): sparks where the mech is bitten.
+@export var combat_relay_path: NodePath
+@export var mech_hit_color := Color(1.0, 0.8, 0.45)
 @export var terrain_color := Color(0.62, 0.58, 0.5)
 @export var static_color := Color(1.0, 0.75, 0.35)
 @export var flash_color := Color(0.6, 0.95, 1.0)
@@ -33,6 +36,9 @@ func _ready() -> void:
 		relay.connect("Impact", _on_impact)
 	else:
 		push_warning("ImpactVfx: no relay at %s" % relay_path)
+	var combat := get_node_or_null(combat_relay_path) if not combat_relay_path.is_empty() else null
+	if combat:
+		combat.connect("MechHit", _on_mech_hit)
 	for i in POOL_SIZE:
 		_emitters.append(_make_emitter())
 	_light_timers.resize(LIGHT_POOL_SIZE)
@@ -120,6 +126,29 @@ func _process(delta: float) -> void:
 		if _light_timers[i] > 0.0:
 			_light_timers[i] -= delta
 			_lights[i].light_energy *= maxf(0.0, _light_timers[i] / (_light_timers[i] + delta))
+
+
+var mech_hits := 0
+
+
+## Spark burst on the mech's skin, spraying back toward the attacker.
+func _on_mech_hit(position: Vector3, direction: Vector3, _amount: float) -> void:
+	mech_hits += 1
+	var p := _emitters[_next]
+	_next = (_next + 1) % POOL_SIZE
+	var up := (-direction).normalized() if direction.length_squared() > 0.01 else Vector3.UP
+	var side := Vector3.RIGHT if absf(up.dot(Vector3.RIGHT)) < 0.9 else Vector3.FORWARD
+	var x := side.cross(up).normalized()
+	var z := x.cross(up)
+	p.global_transform = Transform3D(Basis(x, up, z), position + Vector3(0, 0.6, 0))
+	var mat := p.process_material as ParticleProcessMaterial
+	mat.color = mech_hit_color
+	mat.spread = 50.0
+	mat.initial_velocity_min = 4.0
+	mat.initial_velocity_max = 10.0
+	p.scale = Vector3.ONE * 0.8
+	p.restart()
+	p.emitting = true
 
 
 ## Bursts currently playing (tests/debug).

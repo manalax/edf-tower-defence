@@ -15,6 +15,8 @@ public sealed class SpatialHash
     private readonly int[] _cursor;      // per-cell counts, then write cursors
     private readonly int[] _items;       // slots ordered by cell
     private readonly int[] _cellOfEntry; // scratch: cell of the k-th active entry
+    private readonly float[] _itemX;     // positions in item order (cache-friendly neighbour scans)
+    private readonly float[] _itemZ;
 
     public SpatialHash(float minX, float minZ, float maxX, float maxZ, float cellSize, int capacity)
     {
@@ -29,6 +31,8 @@ public sealed class SpatialHash
         _cursor = new int[CellsX * CellsZ];
         _items = new int[capacity];
         _cellOfEntry = new int[capacity];
+        _itemX = new float[capacity];
+        _itemZ = new float[capacity];
     }
 
     public float MinX { get; }
@@ -68,9 +72,31 @@ public sealed class SpatialHash
         }
         _cellStart[_cursor.Length] = sum;
         for (int k = 0; k < count; k++)
-            _items[_cursor[_cellOfEntry[k]]++] = activeSlots[k];
+        {
+            int at = _cursor[_cellOfEntry[k]]++;
+            int slot = activeSlots[k];
+            _items[at] = slot;
+            _itemX[at] = positions[slot].X;
+            _itemZ[at] = positions[slot].Z;
+        }
         Count = count;
     }
+
+    /// <summary>Item index range of one cell (into <see cref="Items"/>, <see cref="ItemX"/>, <see cref="ItemZ"/>).</summary>
+    public void CellRange(int cell, out int start, out int end)
+    {
+        start = _cellStart[cell];
+        end = _cellStart[cell + 1];
+    }
+
+    /// <summary>All slots, ordered by cell.</summary>
+    public int[] Items => _items;
+
+    /// <summary>X of each item at the last rebuild (same order as <see cref="Items"/>).</summary>
+    public float[] ItemX => _itemX;
+
+    /// <summary>Z of each item at the last rebuild.</summary>
+    public float[] ItemZ => _itemZ;
 
     /// <summary>Slots in one cell.</summary>
     public ReadOnlySpan<int> CellItems(int cell) => _items.AsSpan(_cellStart[cell], _cellStart[cell + 1] - _cellStart[cell]);
