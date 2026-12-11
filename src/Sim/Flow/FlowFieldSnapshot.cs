@@ -31,6 +31,17 @@ public sealed class FlowFieldSnapshot
 
     public float[] DirZ { get; }
 
+    /// <summary>World Y of the static top per cell (shared with the cost field; immutable per map), or null.</summary>
+    public float[]? StaticTop { get; internal set; }
+
+    /// <summary>True if a projectile at (x, y, z) is inside a static prop's column (below its top).</summary>
+    public bool BlocksProjectileAt(float x, float y, float z)
+    {
+        int c = Grid.IndexOf(x, z);
+        if (Kind[c] != CellKind.Static) return false;
+        return StaticTop is null || y < StaticTop[c];
+    }
+
     /// <summary>Increments per solve (debug/tests).</summary>
     public int Generation { get; internal set; }
 

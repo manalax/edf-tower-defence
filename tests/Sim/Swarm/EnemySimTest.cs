@@ -23,7 +23,7 @@ public class EnemySimTest
         SeparationRadius = 3.0f, SeparationWeight = 2.0f, OverlapPush = 0.8f,
         CorpseHp = 90f, CorpseRadius = 0.8f, CorpseMass = 1f, CorpseThickness = 0.5f,
         AggroRadius = 25f, LeashFactor = 1.5f, MeleeDamage = 90f, MeleeInterval = 1f, MeleeWindup = 0.25f, MeleeReach = 1.0f,
-        BiteClipSeconds = 0.4f,
+        AttackClipSeconds = 0.4f,
         TargetPriority = new[] { Bulwark.Sim.Combat.TargetKind.Player, Bulwark.Sim.Combat.TargetKind.Squad, Bulwark.Sim.Combat.TargetKind.Emplacement, Bulwark.Sim.Combat.TargetKind.Fob },
     };
 

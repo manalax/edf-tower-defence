@@ -67,7 +67,7 @@ public partial class MapRuntime : Node
                     break;
                 case CylinderShape3D cyl when Mathf.Abs(xf.Basis.Y.Normalized().Y) > 0.999f:
                     float scale = new Vector2(xf.Basis.X.X, xf.Basis.X.Z).Length();
-                    cost.RasterizeCircle(xf.Origin.X, xf.Origin.Z, cyl.Radius * scale, erode);
+                    cost.RasterizeCircle(xf.Origin.X, xf.Origin.Z, cyl.Radius * scale, erode, (xf * shape.GetDebugMesh().GetAabb()).End.Y);
                     break;
                 default:
                     cost.RasterizeAabb(xf * shape.GetDebugMesh().GetAabb(), erode);

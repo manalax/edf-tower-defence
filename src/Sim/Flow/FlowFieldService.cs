@@ -64,7 +64,7 @@ public sealed class FlowFieldService : ISimTickable
         _goalRadius = goalRadius;
         _solver = new FlowSolver(cost.Grid);
         _front = null;
-        _back = new FlowFieldSnapshot(cost.Grid);
+        _back = new FlowFieldSnapshot(cost.Grid) { StaticTop = cost.StaticTop };
         _world.SetFlowField(null);
         RequestRecompute();
     }
@@ -140,7 +140,7 @@ public sealed class FlowFieldService : ISimTickable
         var task = _task;
         _task = null;
         task.GetAwaiter().GetResult(); // rethrows solver exceptions on the sim thread
-        (_front, _back) = (_back, _front ?? new FlowFieldSnapshot(_cost!.Grid));
+        (_front, _back) = (_back, _front ?? new FlowFieldSnapshot(_cost!.Grid) { StaticTop = _cost!.StaticTop });
         SolveCount++;
         LastLatencyMs = Stopwatch.GetElapsedTime(_requestedAt).TotalMilliseconds;
         _world.SetFlowField(_front);

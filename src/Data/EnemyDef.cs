@@ -49,7 +49,25 @@ public partial class EnemyDef : DefBase
     [Export] public float MeleeWindup { get; set; } = 0.25f;
     [Export] public float MeleeReach { get; set; } = 1.0f;
     [Export] public float MeleeImpulse { get; set; }
-    [Export] public float BiteClipSeconds { get; set; } = 0.4f;
+    [Export] public float AttackClipSeconds { get; set; } = 0.4f;
+
+    [ExportGroup("Ranged (F2.7)")]
+    [Export] public AttackKind AttackKind { get; set; }
+    /// <summary>Stops and fires within this distance of its target, m.</summary>
+    [Export] public float FireRange { get; set; } = 35f;
+    [Export] public float FireInterval { get; set; } = 2.5f;
+    /// <summary>Seconds into the attack clip when the projectile leaves.</summary>
+    [Export] public float FireWindup { get; set; } = 0.3f;
+    [Export] public float ProjectileSpeed { get; set; } = 40f;
+    /// <summary>Gravity on the projectile, m/s² (higher = more visible arc).</summary>
+    [Export] public float ProjectileGravity { get; set; } = 20f;
+    [Export] public float ProjectileDamage { get; set; } = 150f;
+    [Export] public DamageType ProjectileDamageType { get; set; } = DamageType.Energy;
+    [Export] public float ProjectileSplash { get; set; } = 1.5f;
+    [Export] public float ProjectileImpulse { get; set; } = 2f;
+    [Export] public float AimSpreadDegrees { get; set; } = 2.5f;
+    [Export(PropertyHint.Range, "0,255,1")] public int ProjectileVisual { get; set; }
+    [Export] public float ProjectileLifetime { get; set; } = 4f;
 
     [ExportGroup("Corpse")]
     /// <summary>Damage a corpse takes before it bursts into gore.</summary>
@@ -69,7 +87,7 @@ public partial class EnemyDef : DefBase
     [Export] public Texture2D? VatTexture { get; set; }
     [Export] public int VatFrames { get; set; } = 24;
     /// <summary>Bite clip frames appended to the VAT (F2.6; 0 = none).</summary>
-    [Export] public int BiteFrames { get; set; } = 12;
+    [Export] public int AttackFrames { get; set; } = 12;
     /// <summary>Metres travelled per walk cycle.</summary>
     [Export] public float StrideLength { get; set; } = 1.6f;
     [Export] public Color EyeColor { get; set; } = new(1f, 0.5f, 0.15f);
@@ -107,7 +125,20 @@ public partial class EnemyDef : DefBase
         MeleeWindup = MeleeWindup,
         MeleeReach = MeleeReach,
         MeleeImpulse = MeleeImpulse,
-        BiteClipSeconds = BiteClipSeconds,
+        AttackClipSeconds = AttackClipSeconds,
+        AttackKind = AttackKind,
+        FireRange = FireRange,
+        FireInterval = FireInterval,
+        FireWindup = FireWindup,
+        ProjectileSpeed = ProjectileSpeed,
+        ProjectileGravity = ProjectileGravity,
+        ProjectileDamage = ProjectileDamage,
+        ProjectileDamageType = ProjectileDamageType,
+        ProjectileSplash = ProjectileSplash,
+        ProjectileImpulse = ProjectileImpulse,
+        AimSpread = Mathf.DegToRad(AimSpreadDegrees),
+        ProjectileVisual = (byte)ProjectileVisual,
+        ProjectileLifetime = ProjectileLifetime,
     };
 
     /// <summary>Parses "Player,Squad,..." (case-insensitive); unknown names are reported.</summary>
@@ -151,7 +182,19 @@ public partial class EnemyDef : DefBase
         if (MeleeWindup < 0f || MeleeWindup > MeleeInterval) p.Add("MeleeWindup must be in 0..MeleeInterval.");
         NonNegative(p, nameof(MeleeReach), MeleeReach);
         NonNegative(p, nameof(MeleeImpulse), MeleeImpulse);
-        Positive(p, nameof(BiteClipSeconds), BiteClipSeconds);
+        Positive(p, nameof(AttackClipSeconds), AttackClipSeconds);
+        if (AttackKind == AttackKind.Ranged)
+        {
+            Positive(p, nameof(FireRange), FireRange);
+            Positive(p, nameof(FireInterval), FireInterval);
+            if (FireWindup < 0f || FireWindup > FireInterval) p.Add("FireWindup must be in 0..FireInterval.");
+            Positive(p, nameof(ProjectileSpeed), ProjectileSpeed);
+            NonNegative(p, nameof(ProjectileGravity), ProjectileGravity);
+            NonNegative(p, nameof(ProjectileDamage), ProjectileDamage);
+            NonNegative(p, nameof(ProjectileSplash), ProjectileSplash);
+            NonNegative(p, nameof(AimSpreadDegrees), AimSpreadDegrees);
+            Positive(p, nameof(ProjectileLifetime), ProjectileLifetime);
+        }
         if (VatTexture is not null && VatFrames < 1) p.Add("VatFrames must be >= 1 with a VAT texture.");
     }
 }

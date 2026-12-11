@@ -11,6 +11,7 @@ const FLASH_TIME := 0.08
 ## CombatEventRelay (F2.6): sparks where the mech is bitten.
 @export var combat_relay_path: NodePath
 @export var mech_hit_color := Color(1.0, 0.8, 0.45)
+@export var glob_color := Color(0.7, 1.0, 0.15)
 @export var terrain_color := Color(0.62, 0.58, 0.5)
 @export var static_color := Color(1.0, 0.75, 0.35)
 @export var flash_color := Color(0.6, 0.95, 1.0)
@@ -39,6 +40,7 @@ func _ready() -> void:
 	var combat := get_node_or_null(combat_relay_path) if not combat_relay_path.is_empty() else null
 	if combat:
 		combat.connect("MechHit", _on_mech_hit)
+		combat.connect("GlobImpact", _on_glob_impact)
 	for i in POOL_SIZE:
 		_emitters.append(_make_emitter())
 	_light_timers.resize(LIGHT_POOL_SIZE)
@@ -129,6 +131,27 @@ func _process(delta: float) -> void:
 
 
 var mech_hits := 0
+var glob_splats := 0
+
+
+## Acid splat where an enemy glob lands (F2.7): a bright green burst, bigger than the player's dust.
+func _on_glob_impact(position: Vector3, normal: Vector3, _surface: int) -> void:
+	glob_splats += 1
+	var p := _emitters[_next]
+	_next = (_next + 1) % POOL_SIZE
+	var up := normal.normalized() if normal.length_squared() > 0.01 else Vector3.UP
+	var side := Vector3.RIGHT if absf(up.dot(Vector3.RIGHT)) < 0.9 else Vector3.FORWARD
+	var x := side.cross(up).normalized()
+	var z := x.cross(up)
+	p.global_transform = Transform3D(Basis(x, up, z), position + up * 0.05)
+	var mat := p.process_material as ParticleProcessMaterial
+	mat.color = glob_color
+	mat.spread = 70.0
+	mat.initial_velocity_min = 2.5
+	mat.initial_velocity_max = 7.0
+	p.scale = Vector3.ONE * 1.8
+	p.restart()
+	p.emitting = true
 
 
 ## Spark burst on the mech's skin, spraying back toward the attacker.

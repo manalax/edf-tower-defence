@@ -103,7 +103,7 @@ public partial class SwarmRenderer : Node3D
                     var mat = new ShaderMaterial { Shader = shader };
                     mat.SetShaderParameter("vat_texture", def.VatTexture);
                     mat.SetShaderParameter("frame_count", def.VatFrames);
-                    mat.SetShaderParameter("bite_frames", def.BiteFrames);
+                    mat.SetShaderParameter("bite_frames", def.AttackFrames);
                     mat.SetShaderParameter("eye_color", def.EyeColor);
                     visual.Material = mat;
                 }
@@ -207,7 +207,7 @@ public partial class SwarmRenderer : Node3D
             if (e.State[s] == EnemyState.Attacking && e.AttackPhase[s] < 1f)
             {
                 // Bite clip (F2.6): advance smoothly between ticks, clamped at the end of the clip.
-                float clipLen = e.Types[e.TypeId[s]].BiteClipSeconds;
+                float clipLen = e.Types[e.TypeId[s]].AttackClipSeconds;
                 clip = 1f;
                 phase = MathF.Min(0.999f, e.AttackPhase[s] + (clipLen > 0f ? alpha * tickDt / clipLen : 0f));
             }

@@ -27,6 +27,9 @@ public interface IAggroTarget
 
     float BodyHeight { get; }
 
+    /// <summary>Current velocity (ranged enemies lead their shots, F2.7).</summary>
+    Vector3 Velocity { get; }
+
     bool IsAlive { get; }
 
     float KineticArmour { get; }

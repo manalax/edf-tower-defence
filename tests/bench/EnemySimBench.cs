@@ -43,6 +43,7 @@ public partial class EnemySimBench : Node, ISimTickable
         public int TargetId { get; init; }
         public Bulwark.Sim.Combat.TargetKind Kind => Bulwark.Sim.Combat.TargetKind.Player;
         public Vector3 FeetPosition { get; init; }
+        public Vector3 Velocity => Vector3.Zero;
         public float BodyRadius => 1.6f;
         public float BodyHeight => 4f;
         public bool IsAlive => true;

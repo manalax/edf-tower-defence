@@ -2,6 +2,10 @@
 ## tripod-gait walk cycle, written as a vertex animation texture (VAT) for the swarm shader.
 ##
 ##   godot --headless --path . --script res://scripts/tools/bake_skitter_vat.gd
+##   godot --headless --path . --script res://scripts/tools/bake_skitter_vat.gd -- spitter   (F2.7)
+##
+## The "spitter" variant swaps the body for a Spitter (bloated glowing acid sac on the back, spout on the head,
+## sickly green-yellow), writes assets/vat/spitter_*.res, and bakes clip 1 as "spit" instead of "bite".
 ##
 ## Outputs (committed):
 ##   assets/vat/skitter_mesh.res       ArrayMesh, rest pose. UV2.x = vertex index; COLOR.rgb = albedo,
@@ -17,9 +21,19 @@
 ## Mesh frame: origin = body centre (EnemyDef.Height above ground), forward = -Z, up = +Y.
 extends SceneTree
 
-const MESH_PATH := "res://assets/vat/skitter_mesh.res"
-const VAT_PATH := "res://assets/vat/skitter_walk_vat.res"
-const DEAD_PATH := "res://assets/vat/skitter_dead_vat.res"
+var MESH_PATH := "res://assets/vat/skitter_mesh.res"
+var VAT_PATH := "res://assets/vat/skitter_walk_vat.res"
+var DEAD_PATH := "res://assets/vat/skitter_dead_vat.res"
+var _spitter := false
+
+const SPITTER_SHELL := Color(0.42, 0.45, 0.2, 0.0)
+const SPITTER_SHELL_DARK := Color(0.3, 0.33, 0.14, 0.0)
+const SPITTER_LEG := Color(0.25, 0.25, 0.13, 0.0)
+const SAC := Color(0.7, 0.85, 0.18, 0.22)  # alpha 0.22 = faint emissive glow (acid), silhouette still reads
+const SPITTER_EYE := Color(0.7, 1.0, 0.2, 1.0)
+const SPIT_REAR := deg_to_rad(28.0)
+const SPIT_THRUST := deg_to_rad(-14.0)
+const SPIT_PUSH := 0.28
 const DEAD_CURL := deg_to_rad(55.0)
 const FRAMES := 24
 const BITE_FRAMES := 12
@@ -52,6 +66,11 @@ var _vertex_part := PackedInt32Array()
 
 
 func _initialize() -> void:
+	_spitter = "spitter" in OS.get_cmdline_user_args()
+	if _spitter:
+		MESH_PATH = "res://assets/vat/spitter_mesh.res"
+		VAT_PATH = "res://assets/vat/spitter_walk_vat.res"
+		DEAD_PATH = "res://assets/vat/spitter_dead_vat.res"
 	_build_rest_mesh()
 	var n := _positions.size()
 	var mesh := ArrayMesh.new()
@@ -80,7 +99,7 @@ func _initialize() -> void:
 	for f in BITE_FRAMES:
 		var t := float(f) / float(BITE_FRAMES - 1)
 		for v in n:
-			var xf := _bite_transform(_vertex_part[v], t)
+			var xf := _spit_transform(_vertex_part[v], t) if _spitter else _bite_transform(_vertex_part[v], t)
 			var p: Vector3 = xf * _positions[v]
 			var nrm: Vector3 = (xf.basis * _normals[v]).normalized()
 			var off := p - _positions[v]
@@ -112,7 +131,7 @@ func _initialize() -> void:
 ## Dead pose: legs rotated inward about their hips (curled under the belly), a little uneven per leg.
 func _dead_transform(part_index: int) -> Transform3D:
 	var part: Dictionary = _parts[part_index]
-	if part.kind == "body":
+	if part.kind != "leg":
 		return Transform3D.IDENTITY
 	var pivot: Vector3 = part.pivot
 	var side: float = part.outward.x
@@ -124,12 +143,23 @@ func _dead_transform(part_index: int) -> Transform3D:
 func _build_rest_mesh() -> void:
 	# Body: head, thorax, abdomen (segmented, readable silhouette at density).
 	_add_part("body", Vector3.ZERO, Vector3.ZERO)
-	_box_aligned(0, Vector3(0, 0.02, -0.62), Vector3(0.46, 0.34, 0.42), CARAPACE_DARK)  # head
-	_box_aligned(0, Vector3(0, 0.05, -0.12), Vector3(0.72, 0.42, 0.62), CARAPACE)      # thorax
-	_box_aligned(0, Vector3(0, 0.12, 0.52), Vector3(0.84, 0.5, 0.86), CARAPACE)        # abdomen
+	var shell_dark := SPITTER_SHELL_DARK if _spitter else CARAPACE_DARK
+	var shell := SPITTER_SHELL if _spitter else CARAPACE
+	var eye := SPITTER_EYE if _spitter else EYE
+	_box_aligned(0, Vector3(0, 0.02, -0.62), Vector3(0.46, 0.34, 0.42), shell_dark)  # head
+	_box_aligned(0, Vector3(0, 0.05, -0.12), Vector3(0.72, 0.42, 0.62), shell)      # thorax
+	_box_aligned(0, Vector3(0, 0.12, 0.52), Vector3(0.84, 0.5, 0.86), shell)        # abdomen
 	# Eyes: two small emissive boxes on the head front.
-	_box_aligned(0, Vector3(-0.12, 0.08, -0.84), Vector3(0.09, 0.07, 0.04), EYE)
-	_box_aligned(0, Vector3(0.12, 0.08, -0.84), Vector3(0.09, 0.07, 0.04), EYE)
+	_box_aligned(0, Vector3(-0.12, 0.08, -0.84), Vector3(0.09, 0.07, 0.04), eye)
+	_box_aligned(0, Vector3(0.12, 0.08, -0.84), Vector3(0.09, 0.07, 0.04), eye)
+	if _spitter:
+		# Spout: a raised tube on the head.
+		_box_aligned(0, Vector3(0, 0.24, -0.78), Vector3(0.16, 0.16, 0.36), shell_dark)
+		# Acid sac: a bloated, glowing mass on the back (its own part, so the spit clip can squeeze it).
+		var sac := _add_part("sac", Vector3(0, 0.55, 0.25), Vector3.ZERO)
+		_box_aligned(sac, Vector3(0, 0.55, 0.25), Vector3(0.92, 0.62, 1.0), SAC)
+		_box_aligned(sac, Vector3(0, 0.82, 0.18), Vector3(0.66, 0.36, 0.72), SAC)
+		_box_aligned(sac, Vector3(0, 0.98, 0.12), Vector3(0.36, 0.2, 0.4), SAC)
 
 	# Six legs from the thorax sides; each leg = upper + lower segment (rigid together).
 	var hips_z := [-0.32, -0.08, 0.16]
@@ -141,8 +171,9 @@ func _build_rest_mesh() -> void:
 			var foot := hip + Vector3(side * 0.78, -0.9, (z - (-0.08)) * 1.3)
 			var part := _add_part("leg", hip, Vector3(side, 0, 0))
 			_parts[part]["phase"] = 0.0 if leg_index in [0, 4, 2] else PI  # tripod: L-front, L-back, R-mid vs the rest
-			_segment(part, hip, knee, LEG)
-			_segment(part, knee, foot, LEG)
+			var leg_color := SPITTER_LEG if _spitter else LEG
+			_segment(part, hip, knee, leg_color)
+			_segment(part, knee, foot, leg_color)
 			leg_index += 1
 
 
@@ -157,7 +188,7 @@ func _part_transform(part_index: int, t: float) -> Transform3D:
 	var w := TAU * t
 	# Body motion: two bobs per cycle (one per tripod step) and a gentle roll.
 	var body := Transform3D(Basis(Vector3(0, 0, 1), ROLL * sin(w)), Vector3(0, BOB * sin(2.0 * w), 0))
-	if part.kind == "body":
+	if part.kind != "leg":
 		return body
 	var pivot: Vector3 = part.pivot
 	var phase: float = part.phase
@@ -231,7 +262,7 @@ func _bite_transform(part_index: int, t: float) -> Transform3D:
 	var pivot := Vector3(0, -0.2, 0.3)
 	var body := Transform3D(Basis.IDENTITY, Vector3(0, 0, -lunge)) * Transform3D(Basis.IDENTITY, pivot) \
 		* Transform3D(Basis(Vector3(1, 0, 0), pitch), Vector3.ZERO) * Transform3D(Basis.IDENTITY, -pivot)
-	if part.kind == "body":
+	if part.kind != "leg":
 		return body
 	var hip: Vector3 = part.pivot
 	var side: float = part.outward.x
@@ -242,3 +273,39 @@ func _bite_transform(part_index: int, t: float) -> Transform3D:
 	var leg := Transform3D(Basis.IDENTITY, hip) * Transform3D(Basis(Vector3(0, 0, 1), lift * side), Vector3.ZERO) \
 		* Transform3D(Basis.IDENTITY, -hip)
 	return body * leg
+
+
+## Spit clip at t (0..1): rear back with the sac swelling (to 45%), thrust the spout forward as the sac squeezes
+## (to 60%), settle. The projectile leaves at about the thrust (EnemyDef.FireWindup = 0.3 s of 0.5 s).
+func _spit_transform(part_index: int, t: float) -> Transform3D:
+	var part: Dictionary = _parts[part_index]
+	var pitch := 0.0
+	var push := 0.0
+	var squeeze := 0.0
+	if t < 0.45:
+		var u := smoothstep(0.0, 1.0, t / 0.45)
+		pitch = SPIT_REAR * u
+		push = -0.12 * u
+		squeeze = -0.15 * u  # swells
+	elif t < 0.6:
+		var u := smoothstep(0.0, 1.0, (t - 0.45) / 0.15)
+		pitch = lerpf(SPIT_REAR, SPIT_THRUST, u)
+		push = lerpf(-0.12, SPIT_PUSH, u)
+		squeeze = lerpf(-0.15, 0.3, u)
+	else:
+		var u := smoothstep(0.0, 1.0, (t - 0.6) / 0.4)
+		pitch = lerpf(SPIT_THRUST, 0.0, u)
+		push = lerpf(SPIT_PUSH, 0.0, u)
+		squeeze = lerpf(0.3, 0.0, u)
+	var pivot := Vector3(0, -0.2, 0.3)
+	var body := Transform3D(Basis.IDENTITY, Vector3(0, 0, -push)) * Transform3D(Basis.IDENTITY, pivot) \
+		* Transform3D(Basis(Vector3(1, 0, 0), pitch), Vector3.ZERO) * Transform3D(Basis.IDENTITY, -pivot)
+	if part.kind == "body":
+		return body
+	if part.kind == "sac":
+		var c: Vector3 = part.pivot
+		var k := 1.0 - squeeze
+		return body * Transform3D(Basis.IDENTITY, c) * Transform3D(Basis.IDENTITY.scaled(Vector3(k, k, k)), Vector3.ZERO) \
+			* Transform3D(Basis.IDENTITY, -c)
+	# Legs follow the body (front legs brace).
+	return body

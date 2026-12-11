@@ -11,6 +11,13 @@ public enum EnemySizeClass : byte
     Huge = 2,
 }
 
+/// <summary>How an enemy attacks its aggro target (F2.6 melee, F2.7 ranged).</summary>
+public enum AttackKind : byte
+{
+    Melee = 0,
+    Ranged = 1,
+}
+
 /// <summary>Per-type enemy stats (pure copy of an <c>EnemyDef</c>).</summary>
 public readonly record struct EnemyStats
 {
@@ -87,8 +94,37 @@ public readonly record struct EnemyStats
 
     public float MeleeImpulse { get; init; }
 
-    /// <summary>Length of the bite animation clip, s.</summary>
-    public float BiteClipSeconds { get; init; }
+    /// <summary>Length of the attack animation clip (bite / spit), s.</summary>
+    public float AttackClipSeconds { get; init; }
+
+    public AttackKind AttackKind { get; init; }
+
+    // ---- Ranged (F2.7) ----
+
+    /// <summary>Stops and fires within this distance of its target, m.</summary>
+    public float FireRange { get; init; }
+
+    /// <summary>Seconds between shots.</summary>
+    public float FireInterval { get; init; }
+
+    /// <summary>Seconds into the attack clip when the projectile leaves.</summary>
+    public float FireWindup { get; init; }
+
+    public float ProjectileSpeed { get; init; }
+
+    /// <summary>Gravity on the projectile, m/s² (arc).</summary>
+    public float ProjectileGravity { get; init; }
+
+    public float ProjectileDamage { get; init; }
+    public Bulwark.Mech.DamageType ProjectileDamageType { get; init; }
+    public float ProjectileSplash { get; init; }
+    public float ProjectileImpulse { get; init; }
+
+    /// <summary>Random aim cone half-angle, radians.</summary>
+    public float AimSpread { get; init; }
+
+    public byte ProjectileVisual { get; init; }
+    public float ProjectileLifetime { get; init; }
 }
 
 /// <summary>

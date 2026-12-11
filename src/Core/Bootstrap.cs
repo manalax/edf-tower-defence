@@ -85,7 +85,11 @@ public partial class Bootstrap : Node
         targets.Add(enemies);
         Clock.Register(enemies, EnemySim.TickOrder);
         if (enemyTypes.TryGetTypeId("enemy.skitter", out byte skitter))
-            SwarmCommands.Register(dispatcher, enemies, world, OS.IsDebugBuild(), skitter);
+        {
+            // Debug kinds: 0 = Skitter (F6), 1 = Spitter (F9, F2.7).
+            byte spitter = enemyTypes.TryGetTypeId("enemy.spitter", out byte sp) ? sp : skitter;
+            SwarmCommands.Register(dispatcher, enemies, world, OS.IsDebugBuild(), new[] { skitter, spitter });
+        }
         Debug.AddProvider("Swarm", "alive", () => enemies.Count);
         Debug.AddProvider("Swarm", "at goal", () => enemies.AtGoalCount);
         Debug.AddProvider("Swarm", "spawned total", () => enemies.TotalSpawned);
@@ -121,6 +125,23 @@ public partial class Bootstrap : Node
 
         var playerProjectiles = new PlayerProjectiles(world, Events, targets);
         playerProjectiles.System.Combat = new CombatTargets { Enemies = enemies, Corpses = corpses, Rules = catalog.CombatRules };
+
+        // Enemy projectiles (F2.7): Spitter globs, up to 10,000 live.
+        var enemyProjectiles = new EnemyProjectiles(world, Events)
+        {
+            Targets = aggro, Enemies = enemies, Corpses = corpses, Rules = catalog.CombatRules,
+        };
+        enemies.ProjectileSpawner = enemyProjectiles;
+        // Worker threads for data-parallel sim phases (enemy projectile detection, F2.7).
+        var workers = WorkerPool.ForMachine();
+        Services.Register(workers);
+        enemyProjectiles.Workers = workers;
+        Services.Register(enemyProjectiles);
+        Clock.Register(enemyProjectiles, EnemyProjectiles.TickOrder);
+        Debug.AddProvider("Enemy projectiles", "live", () => enemyProjectiles.Count);
+        Debug.AddProvider("Enemy projectiles", "dropped", () => enemyProjectiles.Dropped);
+        Debug.AddProvider("Enemy projectiles", "mech hits", () => enemyProjectiles.MechHits);
+        Debug.AddProvider("Enemy projectiles", "sim ms", () => enemyProjectiles.LastTickMs, "0.000");
         Services.Register(playerProjectiles);
         Clock.Register(new MechWeaponsSystem(mechs, playerProjectiles.Pool), MechWeaponsSystem.TickOrder);
         Clock.Register(playerProjectiles.System, ProjectileSystem.TickOrder);
@@ -164,6 +185,15 @@ public partial class Bootstrap : Node
     /// Debug swarm control for the F6/F7 keys: sends a <see cref="DebugSwarmCommand"/> through the command
     /// pipeline (1 = spawn burst of <paramref name="count"/>, 2 = clear). The host rejects it in release builds.
     /// </summary>
+    /// <summary>Average live enemy position (debug/screenshots), or the origin if there are none.</summary>
+    public Vector3 GetEnemyCentroid()
+    {
+        if (!Services.TryGet(out EnemySim? e) || e.Count == 0) return Vector3.Zero;
+        var sum = Vector3.Zero;
+        for (int i = 0; i < e.Count; i++) sum += e.Position[e.ActiveSlot(i)];
+        return sum / e.Count;
+    }
+
     /// <summary>Average corpse position (debug/screenshots), or the origin if there are none.</summary>
     public Vector3 GetCorpseCentroid()
     {
@@ -198,8 +228,14 @@ public partial class Bootstrap : Node
     /// <summary>F8 (debug): toggles the flow-field test wall through a <see cref="DebugFlowWallCommand"/>.</summary>
     public void SendDebugFlowWall() => Services.Get<CommandSender>().Send(new DebugFlowWallCommand { Toggle = 1 });
 
-    public void SendDebugSwarm(int action, int count) =>
-        Services.Get<CommandSender>().Send(new DebugSwarmCommand { Action = (DebugSwarmAction)action, Count = (ushort)Math.Clamp(count, 0, 65535) });
+    public void SendDebugSwarm(int action, int count) => SendDebugSwarmKind(action, count, 0);
+
+    /// <summary>Debug swarm spawn of a given kind (0 = Skitter, 1 = Spitter).</summary>
+    public void SendDebugSwarmKind(int action, int count, int kind) =>
+        Services.Get<CommandSender>().Send(new DebugSwarmCommand
+        {
+            Action = (DebugSwarmAction)action, Count = (ushort)Math.Clamp(count, 0, 65535), Kind = (byte)Math.Clamp(kind, 0, 255),
+        });
 
     /// <summary>The local pilot's mech (single player: the host's), or null. Used by the HUD.</summary>
     public MechController? GetLocalMech() =>

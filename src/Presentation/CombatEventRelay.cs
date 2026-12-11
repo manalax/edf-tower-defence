@@ -15,6 +15,9 @@ public partial class CombatEventRelay : Node
 
     [Signal] public delegate void EnemyKilledEventHandler(Vector3 position, Vector3 velocity);
 
+    /// <summary>An enemy glob splatted (F2.7): acid splash VFX. surface = EnemyImpactSurface.</summary>
+    [Signal] public delegate void GlobImpactEventHandler(Vector3 position, Vector3 normal, int surface);
+
     /// <summary>A mech was bitten/hit (F2.6): spark VFX.</summary>
     [Signal] public delegate void MechHitEventHandler(Vector3 position, Vector3 direction, float amount);
 
@@ -28,6 +31,7 @@ public partial class CombatEventRelay : Node
         _events.Subscribe<CorpseGibbed>(OnGibbed);
         _events.Subscribe<EnemyKilled>(OnKilled);
         _events.Subscribe<Bulwark.Sim.Combat.MechDamaged>(OnMechDamaged);
+        _events.Subscribe<Bulwark.Sim.Projectiles.EnemyProjectileImpact>(OnGlob);
     }
 
     public override void _ExitTree()
@@ -35,6 +39,7 @@ public partial class CombatEventRelay : Node
         _events?.Unsubscribe<CorpseGibbed>(OnGibbed);
         _events?.Unsubscribe<EnemyKilled>(OnKilled);
         _events?.Unsubscribe<Bulwark.Sim.Combat.MechDamaged>(OnMechDamaged);
+        _events?.Unsubscribe<Bulwark.Sim.Projectiles.EnemyProjectileImpact>(OnGlob);
     }
 
     private void OnGibbed(in CorpseGibbed e)
@@ -44,6 +49,9 @@ public partial class CombatEventRelay : Node
     }
 
     private void OnKilled(in EnemyKilled e) => EmitSignal(SignalName.EnemyKilled, e.Position, e.Velocity);
+
+    private void OnGlob(in Bulwark.Sim.Projectiles.EnemyProjectileImpact e) =>
+        EmitSignal(SignalName.GlobImpact, e.Position, e.Normal, (int)e.Surface);
 
     private void OnMechDamaged(in Bulwark.Sim.Combat.MechDamaged e) =>
         EmitSignal(SignalName.MechHit, e.HitPoint, e.FromDirection, e.Amount);

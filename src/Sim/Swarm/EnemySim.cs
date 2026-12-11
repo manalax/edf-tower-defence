@@ -69,6 +69,9 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     /// <summary>Each enemy re-thinks its target every this many ticks (staggered by NetId), ARCHITECTURE §4.2.</summary>
     public const int DecisionSlices = 8;
 
+    /// <summary>Extra distance before a ranged attacker stops firing and closes in again, m.</summary>
+    public const float RangeHysteresis = 5f;
+
     /// <summary>Extra gap before an attacking enemy gives up the bite and closes in again, m.</summary>
     public const float ReachHysteresis = 0.3f;
 
@@ -197,6 +200,11 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
 
     /// <summary>Targets enemies aggro on and bite (F2.6; set by the bootstrap). Mechs are also solid bodies.</summary>
     public Bulwark.Sim.Combat.AggroTargets? Targets { get; set; }
+
+    /// <summary>Where ranged enemies' shots go (F2.7; set by the bootstrap).</summary>
+    public Bulwark.Sim.Projectiles.IEnemyProjectileSpawner? ProjectileSpawner { get; set; }
+
+    public long TotalShots { get; private set; }
 
     /// <summary>Damage rules for melee (F2.6).</summary>
     public Bulwark.Sim.Combat.CombatRules Rules { get; set; } = Bulwark.Sim.Combat.CombatRules.Default;
@@ -439,8 +447,10 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
                 var tf = _tFeet[target];
                 float tx0 = tf.X - pos.X, tz0 = tf.Z - pos.Z;
                 float td = MathF.Sqrt(tx0 * tx0 + tz0 * tz0);
-                float reach = type.Radius + _tRadius[target] + type.MeleeReach;
-                bool inReach = td <= reach + (State[s] == EnemyState.Attacking ? ReachHysteresis : 0f);
+                bool ranged = type.AttackKind == AttackKind.Ranged;
+                float reach = ranged ? type.FireRange : type.Radius + _tRadius[target] + type.MeleeReach;
+                float hysteresis = ranged ? RangeHysteresis : ReachHysteresis;
+                bool inReach = td <= reach + (State[s] == EnemyState.Attacking ? hysteresis : 0f);
                 if (inReach)
                 {
                     if (State[s] != EnemyState.Attacking)
@@ -448,7 +458,8 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
                         State[s] = EnemyState.Attacking;
                         AttackTimer[s] = 0f;
                     }
-                    Bite(s, in type, _tRef[target], pos, tx0, tz0, td, dt);
+                    if (ranged) Spit(s, in type, target, pos, tx0, tz0, td, dt);
+                    else Bite(s, in type, _tRef[target], pos, tx0, tz0, td, dt);
                     dirX = dirZ = 0f; // stand and bite (separation still spreads the ring)
                     if (td > 1e-4f) Heading[s] = MathF.Atan2(-tx0, -tz0);
                     attacking++;
@@ -489,7 +500,8 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
             // apply); engaging ones near it use half, so they slide into gaps instead of being held off.
             float sepW = State[s] switch
             {
-                EnemyState.Attacking => 0f,
+                EnemyState.Attacking when type.AttackKind == AttackKind.Melee => 0f, // pack the biting ring
+                EnemyState.Attacking => type.SeparationWeight,                         // ranged: keep a spread firing line
                 EnemyState.Engaging => type.SeparationWeight * 0.5f,
                 _ => type.SeparationWeight,
             };
@@ -573,6 +585,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     private Vector3[] _tFeet = new Vector3[8];
     private float[] _tRadius = new float[8];
     private float[] _tHeight = new float[8];
+    private Vector3[] _tVel = new Vector3[8];
     private int[] _tId = new int[8];
     private Bulwark.Sim.Combat.TargetKind[] _tKind = new Bulwark.Sim.Combat.TargetKind[8];
     private int _tCount;
@@ -589,6 +602,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
             Array.Resize(ref _tFeet, cap);
             Array.Resize(ref _tRadius, cap);
             Array.Resize(ref _tHeight, cap);
+            Array.Resize(ref _tVel, cap);
             Array.Resize(ref _tId, cap);
             Array.Resize(ref _tKind, cap);
         }
@@ -601,6 +615,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
             _tFeet[k] = t.FeetPosition;
             _tRadius[k] = t.BodyRadius;
             _tHeight[k] = t.BodyHeight;
+            _tVel[k] = t.Velocity;
             _tId[k] = t.TargetId;
             _tKind[k] = t.Kind;
         }
@@ -650,7 +665,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         return -1;
     }
 
-    /// <summary>Bite cycle: the clip plays for BiteClipSeconds, the hit lands at MeleeWindup, repeats every MeleeInterval.</summary>
+    /// <summary>Bite cycle: the clip plays for AttackClipSeconds, the hit lands at MeleeWindup, repeats every MeleeInterval.</summary>
     private void Bite(int s, in EnemyStats type, Bulwark.Sim.Combat.IAggroTarget target, Vector3 pos, float tx, float tz, float td, float dt)
     {
         float before = AttackTimer[s];
@@ -676,7 +691,65 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         }
         if (now >= type.MeleeInterval) now -= type.MeleeInterval;
         AttackTimer[s] = now;
-        AttackPhase[s] = type.BiteClipSeconds > 0f ? now / type.BiteClipSeconds : 1f;
+        AttackPhase[s] = type.AttackClipSeconds > 0f ? now / type.AttackClipSeconds : 1f;
+    }
+
+    /// <summary>Height above the target's feet that ranged enemies aim at, m (mech chest).</summary>
+    public const float AimHeight = 1.8f;
+
+    /// <summary>
+    /// Ranged fire cycle (F2.7): the spit clip plays for AttackClipSeconds, the shot leaves at FireWindup, repeats every
+    /// FireInterval. Aim leads the target (its current velocity over the flight time, two iterations), solves a low
+    /// arc for the projectile speed and gravity, then adds a deterministic random spread.
+    /// </summary>
+    private void Spit(int s, in EnemyStats type, int target, Vector3 pos, float tx, float tz, float td, float dt)
+    {
+        float before = AttackTimer[s];
+        float now = before + dt;
+        if (before < type.FireWindup && now >= type.FireWindup && ProjectileSpawner is { } spawner)
+        {
+            float inv = td > 1e-4f ? 1f / td : 0f;
+            var fwd = new Vector3(tx * inv, 0f, tz * inv);
+            var muzzle = pos + fwd * (type.Radius * 0.9f) + new Vector3(0f, 0.45f, 0f);
+            var aimBase = _tFeet[target] + new Vector3(0f, AimHeight, 0f);
+            var tv = _tVel[target];
+            tv.Y = 0f;
+            var aim = aimBase;
+            var launch = Bulwark.Sim.Projectiles.Ballistics.SolveArc(muzzle, aim, type.ProjectileSpeed, type.ProjectileGravity);
+            for (int it = 0; it < 2; it++)
+            {
+                float t = Bulwark.Sim.Projectiles.Ballistics.FlightTime(muzzle, aim, launch);
+                aim = aimBase + tv * t;
+                launch = Bulwark.Sim.Projectiles.Ballistics.SolveArc(muzzle, aim, type.ProjectileSpeed, type.ProjectileGravity);
+            }
+            if (type.AimSpread > 0f)
+            {
+                // Deterministic per shot: hash of the shooter and its shot count.
+                uint h = (uint)NetId[s] * 2654435761u ^ (uint)TotalShots * 40503u ^ 0x9E3779B9u;
+                h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+                float u = (h & 0xFFFF) / 65535f * 2f - 1f, v = (h >> 16) / 65535f * 2f - 1f;
+                var yawed = launch.Rotated(Vector3.Up, u * type.AimSpread);
+                var side = new Vector3(-yawed.Z, 0f, yawed.X);
+                launch = side.LengthSquared() > 1e-6f ? yawed.Rotated(side.Normalized(), v * type.AimSpread) : yawed;
+            }
+            spawner.Launch(new Bulwark.Sim.Projectiles.EnemyProjectileSpawn
+            {
+                Position = muzzle,
+                Velocity = launch,
+                Gravity = type.ProjectileGravity,
+                Lifetime = type.ProjectileLifetime,
+                Damage = type.ProjectileDamage,
+                DamageType = type.ProjectileDamageType,
+                Splash = type.ProjectileSplash,
+                Impulse = type.ProjectileImpulse,
+                Visual = type.ProjectileVisual,
+                Owner = NetId[s],
+            });
+            TotalShots++;
+        }
+        if (now >= type.FireInterval) now -= type.FireInterval;
+        AttackTimer[s] = now;
+        AttackPhase[s] = type.AttackClipSeconds > 0f ? now / type.AttackClipSeconds : 1f;
     }
 
     /// <summary>Aggro targets as fixed vertical cylinders: full overlap push + contact normal (enemies never overlap mechs).</summary>

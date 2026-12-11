@@ -14,6 +14,7 @@
 [ext_resource type="Script" path="res://src/Presentation/CorpseRenderer.cs" id="12_corpses"]
 [ext_resource type="Script" path="res://src/Presentation/CombatEventRelay.cs" id="13_combat_relay"]
 [ext_resource type="PackedScene" path="res://scenes/vfx/gore_vfx.tscn" id="14_gore"]
+[ext_resource type="Script" path="res://src/Presentation/EnemyProjectileRenderer.cs" id="15_globs"]
 
 [node name="MechSandbox" type="Node3D"]
 
@@ -61,3 +62,6 @@ script = ExtResource("13_combat_relay")
 
 [node name="GoreVfx" parent="." instance=ExtResource("14_gore")]
 relay_path = NodePath("../CombatEventRelay")
+
+[node name="EnemyProjectileRenderer" type="Node3D" parent="."]
+script = ExtResource("15_globs")

@@ -28,19 +28,19 @@ public class DebugSwarmCommandTest
         {
             World.SetMap(EnemySimTest.Slope(), null);
             World.SetObjectives(new Vector3(0, 0, 80), 14f, withSpawnPoint ? new[] { new Vector3(0, 0, -80) } : null);
-            Enemies = new EnemySim(new EnemyTypeTable(new[] { EnemySimTest.Skitter }), World, Events);
+            Enemies = new EnemySim(new EnemyTypeTable(new[] { EnemySimTest.Skitter, Bulwark.Tests.Sim.Projectiles.EnemyProjectilesTest.Spitter }), World, Events);
             var transport = new LoopbackTransport();
             var registry = CommandCatalog.CreateRegistry();
             var dispatcher = new CommandDispatcher(registry, Events);
-            SwarmCommands.Register(dispatcher, Enemies, World, debugBuild, spawnType: 0);
+            SwarmCommands.Register(dispatcher, Enemies, World, debugBuild, new byte[] { 0, 1 }); // kinds: Skitter, Spitter
             Sender = new CommandSender(transport, registry);
             Clock.Register(new CommandPump(transport, dispatcher), CommandPump.TickOrder);
             Events.Subscribe((in CommandRejected e) => Rejected.Add(e));
         }
 
-        public void Send(DebugSwarmAction action, ushort count)
+        public void Send(DebugSwarmAction action, ushort count, byte kind = 0)
         {
-            Sender.Send(new DebugSwarmCommand { Action = action, Count = count });
+            Sender.Send(new DebugSwarmCommand { Action = action, Count = count, Kind = kind });
             Clock.Advance(Clock.TickDelta);
         }
     }
@@ -58,6 +58,18 @@ public class DebugSwarmCommandTest
         rig.Send(DebugSwarmAction.Clear, 0);
         AssertThat(rig.Enemies.Count).IsEqual(0);
         AssertThat(rig.Rejected.Count).IsEqual(0);
+    }
+
+    [TestCase]
+    public void KindPicksTheEnemyType()
+    {
+        var rig = new Rig(debugBuild: true);
+        rig.Send(DebugSwarmAction.SpawnBurst, 10, kind: 1);
+        AssertThat(rig.Enemies.Count).IsEqual(10);
+        AssertThat(rig.Enemies.Types[rig.Enemies.TypeId[rig.Enemies.ActiveSlot(0)]].Id).IsEqual("enemy.spitter");
+        rig.Send(DebugSwarmAction.SpawnBurst, 10, kind: 7);
+        AssertThat(rig.Enemies.Count).IsEqual(10);
+        AssertThat(rig.Rejected[0].Reason).IsEqual(RejectReason.InvalidArgument);
     }
 
     [TestCase]

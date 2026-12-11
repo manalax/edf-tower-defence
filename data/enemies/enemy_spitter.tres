@@ -1,0 +1,58 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://src/Data/EnemyDef.cs" id="1_enemy"]
+[ext_resource type="ArrayMesh" path="res://assets/vat/spitter_mesh.res" id="2_mesh"]
+[ext_resource type="Texture2D" path="res://assets/vat/spitter_walk_vat.res" id="3_vat"]
+[ext_resource type="Texture2D" path="res://assets/vat/spitter_dead_vat.res" id="4_dead"]
+
+[resource]
+script = ExtResource("1_enemy")
+Id = "enemy.spitter"
+DisplayName = "Spitter"
+SizeClass = 0
+Radius = 0.8
+Height = 0.9
+MaxHp = 40.0
+MaxSpeed = 6.0
+Acceleration = 20.0
+SpeedVariance = 0.12
+KillPoints = 1
+SeparationRadius = 3.0
+SeparationWeight = 2.0
+OverlapPush = 0.8
+KineticArmour = 0.0
+EnergyArmour = 0.0
+CorpseHp = 60.0
+CorpseRadius = 0.8
+CorpseMass = 1.0
+CorpseThickness = 0.5
+DeadVatTexture = ExtResource("4_dead")
+AggroRadius = 60.0
+LeashFactor = 1.5
+TargetPriority = "Player,Squad,Emplacement,Fob"
+MeleeDamage = 0.0
+MeleeDamageType = 0
+MeleeInterval = 1.0
+MeleeWindup = 0.25
+MeleeReach = 1.0
+MeleeImpulse = 0.0
+AttackClipSeconds = 0.5
+VisualMesh = ExtResource("2_mesh")
+VatTexture = ExtResource("3_vat")
+VatFrames = 24
+AttackFrames = 12
+StrideLength = 1.6
+EyeColor = Color(0.6, 1, 0.2, 1)
+AttackKind = 1
+FireRange = 35.0
+FireInterval = 2.5
+FireWindup = 0.3
+ProjectileSpeed = 40.0
+ProjectileGravity = 20.0
+ProjectileDamage = 150.0
+ProjectileDamageType = 1
+ProjectileSplash = 1.5
+ProjectileImpulse = 2.0
+AimSpreadDegrees = 2.5
+ProjectileVisual = 0
+ProjectileLifetime = 4.0

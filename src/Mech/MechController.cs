@@ -142,6 +142,8 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
 
     public float BodyHeight => PusherHeight;
 
+    Vector3 Bulwark.Sim.Combat.IAggroTarget.Velocity => Velocity;
+
     public bool IsAlive => Launched && IsInsideTree();
 
     public float KineticArmour => Assembly?.Body.KineticArmour ?? 0f;

@@ -20,16 +20,21 @@ public struct DebugSwarmCommand : ICommand
     public DebugSwarmAction Action;
     public ushort Count;
 
+    /// <summary>Which enemy to spawn (index into the registered kinds: 0 = Skitter, 1 = Spitter; F2.7).</summary>
+    public byte Kind;
+
     public readonly void Serialize(NetWriter writer)
     {
         writer.WriteByte((byte)Action);
         writer.WriteUShort(Count);
+        writer.WriteByte(Kind);
     }
 
     public void Deserialize(ref NetReader reader)
     {
         Action = (DebugSwarmAction)reader.ReadByte();
         Count = reader.ReadUShort();
+        Kind = reader.ReadByte();
     }
 }
 
@@ -41,7 +46,11 @@ public static class SwarmCommands
 
     /// <param name="debugBuild">Whether debug commands are allowed (OS.IsDebugBuild() in the game).</param>
     /// <param name="spawnType">Enemy type the debug burst spawns.</param>
-    public static void Register(CommandDispatcher dispatcher, EnemySim enemies, SimWorld world, bool debugBuild, byte spawnType)
+    public static void Register(CommandDispatcher dispatcher, EnemySim enemies, SimWorld world, bool debugBuild, byte spawnType) =>
+        Register(dispatcher, enemies, world, debugBuild, new[] { spawnType });
+
+    /// <param name="kindTypes">Enemy type id for each debug kind (index = <see cref="DebugSwarmCommand.Kind"/>).</param>
+    public static void Register(CommandDispatcher dispatcher, EnemySim enemies, SimWorld world, bool debugBuild, byte[] kindTypes)
     {
         dispatcher.AddValidator((in CommandContext ctx, in DebugSwarmCommand cmd) =>
         {
@@ -49,6 +58,7 @@ public static class SwarmCommands
             if (ctx.SenderPeer != PeerIds.Host) return CommandResult.Reject(RejectReason.NotPermitted);
             return cmd.Action switch
             {
+                DebugSwarmAction.SpawnBurst when cmd.Kind >= kindTypes.Length => CommandResult.Reject(RejectReason.InvalidArgument),
                 DebugSwarmAction.SpawnBurst when cmd.Count is > 0 and <= MaxBurst && world.SpawnPoints.Length > 0 => CommandResult.Ok,
                 DebugSwarmAction.SpawnBurst when world.SpawnPoints.Length == 0 => CommandResult.Reject(RejectReason.InvalidState),
                 DebugSwarmAction.Clear => CommandResult.Ok,
@@ -58,7 +68,7 @@ public static class SwarmCommands
         dispatcher.SetHandler((in CommandContext _, in DebugSwarmCommand cmd) =>
         {
             if (cmd.Action == DebugSwarmAction.Clear) enemies.Clear();
-            else enemies.SpawnBurst(spawnType, world.SpawnPoints[0], cmd.Count, BurstScatter);
+            else enemies.SpawnBurst(kindTypes[cmd.Kind], world.SpawnPoints[0], cmd.Count, BurstScatter);
         });
     }
 }

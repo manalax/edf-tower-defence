@@ -34,7 +34,13 @@ public sealed class CostField
     {
         Grid = grid ?? throw new ArgumentNullException(nameof(grid));
         Static = new byte[grid.CellCount];
+        StaticTop = new float[grid.CellCount];
+        Array.Fill(StaticTop, float.NegativeInfinity);
     }
+
+    /// <summary>World Y of the highest static top over each cell (−∞ = none). Enemy projectiles arcing above a
+    /// prop's top pass over it (F2.7).</summary>
+    public float[] StaticTop { get; }
 
     public FlowGrid Grid { get; }
 
@@ -56,11 +62,13 @@ public sealed class CostField
     {
         var bx = xform.Basis.X;
         var bz = xform.Basis.Z;
+        var worldBox = xform * new Aabb(-size * 0.5f, size);
         if (MathF.Abs(bx.Y) > 1e-3f || MathF.Abs(bz.Y) > 1e-3f)
         {
-            RasterizeAabb(xform * new Aabb(-size * 0.5f, size), erode);
+            RasterizeAabb(worldBox, erode);
             return;
         }
+        _top = worldBox.End.Y;
 
         float lx = MathF.Sqrt(bx.X * bx.X + bx.Z * bx.Z), lz = MathF.Sqrt(bz.X * bz.X + bz.Z * bz.Z);
         float ax = bx.X / lx, az = bx.Z / lx; // footprint X axis (unit, XZ)
@@ -83,8 +91,9 @@ public sealed class CostField
     }
 
     /// <summary>Marks cells within <paramref name="erode"/> of a vertical cylinder's footprint (same conservative rule).</summary>
-    public void RasterizeCircle(float x, float z, float radius, float erode)
+    public void RasterizeCircle(float x, float z, float radius, float erode, float top = float.PositiveInfinity)
     {
+        _top = top;
         float r = radius + erode + Grid.CellSize * 0.5f, r2 = r * r;
         ForCellsIn(x - r, z - r, x + r, z + r, (px, pz) => (px - x) * (px - x) + (pz - z) * (pz - z) <= r2);
     }
@@ -93,6 +102,7 @@ public sealed class CostField
     public void RasterizeAabb(Aabb box, float erode)
     {
         var a = box.Abs();
+        _top = a.End.Y;
         erode += Grid.CellSize * 0.5f;
         float x0 = a.Position.X - erode, z0 = a.Position.Z - erode, x1 = a.End.X + erode, z1 = a.End.Z + erode;
         ForCellsIn(x0, z0, x1, z1, (px, pz) => px >= x0 && px <= x1 && pz >= z0 && pz <= z1);
@@ -141,9 +151,16 @@ public sealed class CostField
         {
             float pz = g.CenterZ(j);
             for (int i = i0; i <= i1; i++)
-                if (inside(g.CenterX(i), pz)) Static[g.Index(i, j)] = 1;
+                if (inside(g.CenterX(i), pz))
+                {
+                    int c = g.Index(i, j);
+                    Static[c] = 1;
+                    if (_top > StaticTop[c]) StaticTop[c] = _top;
+                }
         }
     }
 
     private readonly record struct Blocker(int[] Cells, float BreachCost);
+
+    private float _top = float.PositiveInfinity; // top of the shape being rasterized
 }

@@ -98,6 +98,7 @@ public partial class MechCameraRig : Node3D
 
     public override void _Process(double delta)
     {
+        if (_mech is not null && !IsInstanceValid(_mech)) _mech = null; // the mech left (freed): stop following
         UpdateCamera();
         UpdateAimPoint();
     }

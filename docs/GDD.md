@@ -255,7 +255,7 @@ Every enemy has:
 | Enemy | Faction | Size | Behaviour | Attack |
 |---|---|---|---|---|
 | **Skitter** | Swarm | S | Swarmer. Aggros players/squads. | Melee bite. Huge numbers. |
-| **Spitter** | Swarm | S | Stops to fire from range. | Arcing acid globs (dodgeable). |
+| **Spitter** | Swarm | S | Stops to fire from range (aggro 60 m, fires from ~35 m every 2.5 s, leads its target with a little spread). | Arcing acid globs (dodgeable): 40 m/s, 150 energy damage, 1.5 m splash. |
 | **Leaper** | Swarm | S | Jumps at mechs and latches on (drains AP until shaken off by boosting). | Pounce |
 | **Breacher** | Swarm | L | **Ignores players.** Priorities: Blockers → FOB. Armoured front. | Heavy melee vs structures |
 | **Drifter** | Swarm | S (flyer) | Flies direct to FOB, ignores the ground flow field. | Bomb-drop / suicide on FOB |
@@ -268,7 +268,8 @@ Every enemy has:
 ### 8.4 Enemy projectiles
 - **All enemy shots are real, visible, dodgeable projectiles** (no hitscan). They are fairly slow and brightly coloured.
 - Types: straight (bolts), arcing (globs, shells), slow homing (rare, elites only), beams (bosses only, telegraphed).
-- Boost-dodging and the Shield Projector are the player's answers.
+- Boost-dodging and the Shield Projector are the player's answers. Aimed shots lead the target's current velocity, so changing direction or quick-boosting sideways after a launch dodges them.
+- Enemy shots splat on terrain, props (passing over props lower than the shot), mechs, corpses and — when low — on other enemies (which take no damage). Splash damages mechs in range and knocks corpses.
 - Target: **5,000–10,000 live enemy projectiles** at once.
 
 ---
@@ -436,6 +437,7 @@ Agreed with the owner during the design interview (2026-12-10):
 - HUD v1 (F1.8): thin-line tactical style (cyan normal, amber locks/caution, red redline/warnings); centre shows the lock box, primary-target brackets, missile lock pips + `LOCK n/N` counter and a lead indicator; AP (bar + big number), energy with the 30% redline marker, speed in km/h, BOOST tag and quick-boost readiness; weapon rows with ammo/magazine or energy cost and reload progress; REDLINE / RELOAD / NO LAUNCH warnings. Same HUD in 3P and 1P (the diegetic 1P frame comes later); stability meter deferred to F2.8; the HUD replaces the training dummies' lock tint. Agreed 2026-12-11.
 - Swarm core (F2.1): until FOB HP exists (F3.1) enemies stop and crowd at the FOB's arrival radius; until the flow field (F2.3) they walk straight and pass through obstacles; the Skitter moves at ~7 m/s *(tune)*; enemies are lockable by the FCS immediately (damage from F2.5); sandbox debug keys F6 (+100), Shift+F6 (+500), F7 (clear). Agreed 2026-12-11.
 - Flow field (F2.3): static obstacles come from level collision at map load (no bake step); **slope cost is deferred** (a deviation from §9.2 for now: the greybox's rolling hills cost nothing extra; revisit with real maps); integration uses eikonal fast marching for natural routes; enemies collide with solid cells and slide along walls; blocker cells are solid to movement but crossable in the field at their breach cost (40 m default), so a sealed FOB routes enemies into the cheapest blocker (attacking it arrives with F2.6/F3.4). Debug: F4 cycles flow arrows/heatmap, F8 toggles a 40 m test wall. Agreed 2026-12-11.
+- Spitter & enemy projectiles (F2.7): a procedural Spitter (bloated glowing acid sac + spout, own walk/spit/dead clips); aggro 60 m, fires from 35 m every 2.5 s; 40 m/s arcing globs (20 m/s² so the arc reads), 150 Energy, 1.5 m splash, no puddles; lead + 2.5° spread; globs hit props (below their tops), corpses and low enemies (blocked, unharmed); debug F9 (+50) / Shift+F9 (+200) Spitters. Agreed 2026-12-11.
 - Aggro & melee (F2.6): Skitter aggro radius 25 m, leash ×1.5; bites 90 kinetic once per second with 1.0 m reach (surrounded by ~12 ≈ 12 s at 9,000 AP / 400 armour — punishing); enemies never overlap mechs and a dense crowd blocks a walking mech (hold-boost shoves through moderate crowds, a quick-boost dash through anything, airborne above them clears them); a baked bite clip; damage feedback = direction arcs, red edge vignette (also pulses below 30% AP), hit sparks. At 0 AP nothing happens yet (Downed is F2.9). Agreed 2026-12-11.
 - Combat (F2.5): armour is a rating curve (damage × 1000 / (1000 + armour)); missile splash 4 m, linear falloff to 25%; corpses are physical SoA bodies (crawled over and shoved by enemies, pushed by mechs, block and absorb shots, gib at 90 damage, FIFO cap 500, no lifetime); kill counter on the HUD (top-centre) and overlay, hit flash and hit-confirm tick. Agreed 2026-12-11.
 - Crowding (F2.4): enemies keep apart (separation + contact constraint) and flow around each other; arrived enemies hold position as solid bodies, and an enemy touching one within GoalRadius + 6 m also arrives. Arrival is a stop-gap until enemies attack the FOB (F3.1): when one side fills, later enemies press at the crowd's edge, which is accepted for now. Enemy↔mech separation waits for F2.6. Agreed 2026-12-11.

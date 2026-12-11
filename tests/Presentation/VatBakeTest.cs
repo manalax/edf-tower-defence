@@ -13,11 +13,12 @@ public class VatBakeTest
     private const int Frames = 24;
     private const int BiteFrames = 12;
 
-    [TestCase]
-    public void TextureMatchesMeshAndAnimatesALoop()
+    [TestCase("skitter")]
+    [TestCase("spitter")] // F2.7: second variant (acid sac, spit clip)
+    public void TextureMatchesMeshAndAnimatesALoop(string kind)
     {
-        var mesh = GD.Load<ArrayMesh>("res://assets/vat/skitter_mesh.res");
-        var tex = GD.Load<Texture2D>("res://assets/vat/skitter_walk_vat.res");
+        var mesh = GD.Load<ArrayMesh>($"res://assets/vat/{kind}_mesh.res");
+        var tex = GD.Load<Texture2D>($"res://assets/vat/{kind}_walk_vat.res");
         var arrays = mesh.SurfaceGetArrays(0);
         var positions = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
         var uv2 = arrays[(int)Mesh.ArrayType.TexUV2].AsVector2Array();

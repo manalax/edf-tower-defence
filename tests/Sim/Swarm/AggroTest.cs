@@ -24,6 +24,7 @@ public class AggroTest
         public Vector3 FeetPosition { get; set; }
         public float BodyRadius => 1.6f;
         public float BodyHeight => 4f;
+        public Vector3 Velocity { get; set; }
         public bool IsAlive { get; set; } = true;
         public float KineticArmour { get; init; } = 400f;
         public float EnergyArmour => 300f;
