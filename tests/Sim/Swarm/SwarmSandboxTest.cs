@@ -1,0 +1,111 @@
+namespace Bulwark.Tests.Sim.Swarm;
+
+using System;
+using System.Threading.Tasks;
+using Bulwark.Core;
+using Bulwark.Mech;
+using Bulwark.Presentation;
+using Bulwark.Sim.Swarm;
+using Bulwark.Sim.World;
+using GdUnit4;
+using Godot;
+using static Bulwark.Tests.Mech.MechRuntimeFixture;
+using static GdUnit4.Assertions;
+
+/// <summary>F2.1 in-engine: debug keys spawn/clear the swarm, it walks to the FOB, renders, and is lockable.</summary>
+[TestSuite]
+[RequireGodotRuntime]
+public class SwarmSandboxTest
+{
+    [TestCase]
+    public async Task DebugKeysSpawnWalkAndClear()
+    {
+        var runner = ISceneRunner.Load(SandboxScene, autoFree: true);
+        var (root, _) = Find(runner);
+        root.GetNode("LocalMechInput").Free();
+        await PhysicsFrames(root, 5);
+        var enemies = Bootstrap.Services.Get<EnemySim>();
+        var world = Bootstrap.Services.Get<SimWorld>();
+        var renderer = root.GetNode<EnemyPlaceholderRenderer>("EnemyRenderer");
+        AssertThat(world.SpawnPoints.Length).IsGreaterEqual(1);
+        AssertThat(world.Goal.HasValue).IsTrue();
+
+        runner.SimulateKeyPressed(Key.F6);
+        await PhysicsFrames(root, 4);
+        AssertThat(enemies.Count).IsEqual(100);
+        var spawn = world.SpawnPoints[0];
+        for (int k = 0; k < enemies.Count; k++)
+        {
+            var p = enemies.Position[enemies.ActiveSlot(k)];
+            AssertThat(new Vector2(p.X - spawn.X, p.Z - spawn.Z).Length()).IsLess(SwarmCommands.BurstScatter + 8f);
+        }
+
+        await PhysicsFrames(root, 60);
+        var goal = world.Goal!.Value;
+        for (int k = 0; k < enemies.Count; k++)
+        {
+            int s = enemies.ActiveSlot(k);
+            var v = enemies.Velocity[s];
+            var toGoal = new Vector2(goal.X - enemies.Position[s].X, goal.Z - enemies.Position[s].Z).Normalized();
+            AssertThat(new Vector2(v.X, v.Z).Normalized().Dot(toGoal)).IsGreater(0.99f);
+            var hf = world.HeightField!;
+            AssertThat(MathF.Abs(enemies.Position[s].Y - (hf.Sample(enemies.Position[s].X, enemies.Position[s].Z) + 0.9f))).IsLess(0.01f);
+        }
+        AssertThat(renderer.VisibleCount).IsEqual(100);
+
+        runner.SimulateKeyPress(Key.Shift);
+        runner.SimulateKeyPressed(Key.F6);
+        runner.SimulateKeyRelease(Key.Shift);
+        await PhysicsFrames(root, 4);
+        AssertThat(enemies.Count).IsEqual(600);
+        AssertThat(renderer.VisibleCount).IsEqual(600);
+
+        runner.SimulateKeyPressed(Key.F7);
+        await PhysicsFrames(root, 4);
+        AssertThat(enemies.Count).IsEqual(0);
+        AssertThat(renderer.VisibleCount).IsEqual(0);
+    }
+
+    [TestCase]
+    public async Task EnemiesStopAndCrowdAtTheFob()
+    {
+        var runner = ISceneRunner.Load(SandboxScene, autoFree: true);
+        var (root, _) = Find(runner);
+        root.GetNode("LocalMechInput").Free();
+        await PhysicsFrames(root, 5);
+        var enemies = Bootstrap.Services.Get<EnemySim>();
+        var world = Bootstrap.Services.Get<SimWorld>();
+        var goal = world.Goal!.Value;
+        enemies.SpawnBurst(enemies.Types.TypeIdOf("enemy.skitter"), goal + new Vector3(0, 0, -30), 50, 6f);
+        await PhysicsFrames(root, 4 * 60);
+        AssertThat(enemies.AtGoalCount).IsEqual(50);
+        for (int k = 0; k < enemies.Count; k++)
+        {
+            var p = enemies.Position[enemies.ActiveSlot(k)];
+            AssertThat(new Vector2(p.X - goal.X, p.Z - goal.Z).Length()).IsLessEqual(world.GoalRadius + 0.01f);
+        }
+        enemies.Clear();
+    }
+
+    [TestCase]
+    public async Task MechCanSoftLockAnEnemy()
+    {
+        var runner = ISceneRunner.Load(SandboxScene, autoFree: true);
+        var (root, mech) = Find(runner);
+        root.GetNode("LocalMechInput").Free();
+        root.GetNode("TrainingRange").Free(); // only the enemy as a candidate
+        await PhysicsFrames(root, 5);
+        var enemies = Bootstrap.Services.Get<EnemySim>();
+        ushort id = enemies.Spawn(enemies.Types.TypeIdOf("enemy.skitter"), mech.GlobalPosition + new Vector3(2, 0, -25));
+        var head = mech.GlobalPosition + mech.Assembly!.Body.HeadCameraOffset;
+        for (int f = 0; f < 30; f++)
+        {
+            int s = enemies.SlotOf(id);
+            var d = enemies.Position[s] - head;
+            SendInput(0f, 0f, MathF.Atan2(-d.X, -d.Z), MathF.Atan2(d.Y, new Vector2(d.X, d.Z).Length()), aimPoint: enemies.Position[s]);
+            await PhysicsFrames(root, 1);
+        }
+        AssertThat(mech.GetPrimaryTargetId()).IsEqual((int)id);
+        enemies.Clear();
+    }
+}

@@ -1,0 +1,29 @@
+## Sandbox swarm debug keys (F2.1, debug builds only): F6 spawns 100 Skitters at the map spawn point,
+## Shift+F6 spawns 500, F7 removes all enemies. Sends a debug command through the C# command pipeline
+## (Bootstrap.SendDebugSwarm); it never touches the sim directly.
+extends Node
+
+const ACTION_SPAWN := 1
+const ACTION_CLEAR := 2
+
+var _bootstrap: Node
+
+
+func _ready() -> void:
+	if not OS.is_debug_build():
+		queue_free()
+		return
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_bootstrap = get_node_or_null(^"/root/Bootstrap")
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _bootstrap == null or not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	match event.physical_keycode:
+		KEY_F6:
+			_bootstrap.SendDebugSwarm(ACTION_SPAWN, 500 if event.shift_pressed else 100)
+			get_viewport().set_input_as_handled()
+		KEY_F7:
+			_bootstrap.SendDebugSwarm(ACTION_CLEAR, 0)
+			get_viewport().set_input_as_handled()

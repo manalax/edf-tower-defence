@@ -270,6 +270,26 @@ public class MechFcsTest
     }
 
     [TestCase]
+    public void EnemiesFromTheSwarmAreLockable()
+    {
+        var world = new SimWorld();
+        world.SetObjectives(new Vector3(0, 0, -500), 10f, null);
+        var enemies = new Bulwark.Sim.Swarm.EnemySim(
+            new Bulwark.Sim.Swarm.EnemyTypeTable(new[] { Bulwark.Tests.Sim.Swarm.EnemySimTest.Skitter }), world, null);
+        ushort id = enemies.Spawn(0, new Vector3(3, 2, -80));
+        var registry = new TargetRegistry();
+        registry.Add(enemies);
+        var fcs = new MechFcs(0.35f, 250f, 4, Missile);
+        for (int i = 0; i < 40; i++)
+        {
+            enemies.Step(Dt);
+            fcs.Step(new FcsInput { Head = new Vector3(0, 2, 0) }, registry, world, Dt);
+        }
+        AssertThat(fcs.PrimaryId).IsEqual((int)id);
+        AssertThat(fcs.LocksOn(id)).IsEqual(4);
+    }
+
+    [TestCase]
     public void StepDoesNotAllocate()
     {
         var rig = new Rig(Missile);

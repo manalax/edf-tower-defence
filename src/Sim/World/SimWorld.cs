@@ -20,6 +20,15 @@ public sealed class SimWorld
 
     public IStaticRaycaster? Statics { get; private set; }
 
+    /// <summary>Where enemies are heading: the FOB (null = no goal; enemies idle).</summary>
+    public Vector3? Goal { get; private set; }
+
+    /// <summary>Enemies within this XZ distance of <see cref="Goal"/> have arrived, m.</summary>
+    public float GoalRadius { get; private set; }
+
+    /// <summary>Map enemy spawn points (GDD §9.3).</summary>
+    public Vector3[] SpawnPoints { get; private set; } = System.Array.Empty<Vector3>();
+
     /// <summary>Bumped on every map change.</summary>
     public int Version { get; private set; }
 
@@ -30,5 +39,17 @@ public sealed class SimWorld
         Version++;
     }
 
-    public void Clear() => SetMap(null, null);
+    public void SetObjectives(Vector3? goal, float goalRadius, Vector3[]? spawnPoints)
+    {
+        Goal = goal;
+        GoalRadius = goalRadius;
+        SpawnPoints = spawnPoints ?? System.Array.Empty<Vector3>();
+        Version++;
+    }
+
+    public void Clear()
+    {
+        SetMap(null, null);
+        SetObjectives(null, 0f, null);
+    }
 }

@@ -434,6 +434,7 @@ Agreed with the owner during the design interview (2026-12-10):
 - The weight penalty scales ground/boost top speed, both accelerations and turn rate; not quick-boost, jump, lift or deceleration. Agreed 2026-12-10 during F1.4.
 - Default bindings: shoulder weapon F / RB, reload R / X (plus automatic reload on empty). Firing the multi-missile with no locks dumb-fires one unguided missile; with locks, one homing missile per lock. The Laser Rifle ships early (F1.7) without pierce (pierce stays F8.2). Agreed 2026-12-11 during F1.7.
 - HUD v1 (F1.8): thin-line tactical style (cyan normal, amber locks/caution, red redline/warnings); centre shows the lock box, primary-target brackets, missile lock pips + `LOCK n/N` counter and a lead indicator; AP (bar + big number), energy with the 30% redline marker, speed in km/h, BOOST tag and quick-boost readiness; weapon rows with ammo/magazine or energy cost and reload progress; REDLINE / RELOAD / NO LAUNCH warnings. Same HUD in 3P and 1P (the diegetic 1P frame comes later); stability meter deferred to F2.8; the HUD replaces the training dummies' lock tint. Agreed 2026-12-11.
+- Swarm core (F2.1): until FOB HP exists (F3.1) enemies stop and crowd at the FOB's arrival radius; until the flow field (F2.3) they walk straight and pass through obstacles; the Skitter moves at ~7 m/s *(tune)*; enemies are lockable by the FCS immediately (damage from F2.5); sandbox debug keys F6 (+100), Shift+F6 (+500), F7 (clear). Agreed 2026-12-11.
 
 ---
 

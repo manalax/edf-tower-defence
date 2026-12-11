@@ -1,0 +1,64 @@
+namespace Bulwark.Sim.Swarm;
+
+using System;
+using System.Collections.Generic;
+
+/// <summary>Flow-field / knockback size class (GDD §8.2).</summary>
+public enum EnemySizeClass : byte
+{
+    Small = 0,
+    Large = 1,
+    Huge = 2,
+}
+
+/// <summary>Per-type enemy stats (pure copy of an <c>EnemyDef</c>).</summary>
+public readonly record struct EnemyStats
+{
+    public string Id { get; init; }
+    public EnemySizeClass SizeClass { get; init; }
+
+    /// <summary>Body radius, m (separation, hits, lock radius).</summary>
+    public float Radius { get; init; }
+
+    /// <summary>Body centre height above the ground, m.</summary>
+    public float Height { get; init; }
+
+    public float MaxSpeed { get; init; }
+    public float Acceleration { get; init; }
+
+    /// <summary>Per-individual speed spread, ± fraction of MaxSpeed.</summary>
+    public float SpeedVariance { get; init; }
+
+    public float MaxHp { get; init; }
+
+    /// <summary>Team points awarded on kill (F3.2).</summary>
+    public int KillPoints { get; init; }
+}
+
+/// <summary>
+/// Enemy types indexed by a compact <c>byte TypeId</c> for the SoA sim. Built from the catalog's enemy defs
+/// sorted by stable string ID, so indices agree wherever the same content is loaded.
+/// </summary>
+public sealed class EnemyTypeTable
+{
+    private readonly EnemyStats[] _types;
+    private readonly Dictionary<string, byte> _byId = new();
+
+    public EnemyTypeTable(IEnumerable<EnemyStats> types)
+    {
+        var list = new List<EnemyStats>(types);
+        list.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
+        if (list.Count > 255) throw new ArgumentException("At most 255 enemy types.");
+        _types = list.ToArray();
+        for (int i = 0; i < _types.Length; i++) _byId[_types[i].Id] = (byte)i;
+    }
+
+    public int Count => _types.Length;
+
+    public ref readonly EnemyStats this[int typeId] => ref _types[typeId];
+
+    public bool TryGetTypeId(string id, out byte typeId) => _byId.TryGetValue(id, out typeId);
+
+    public byte TypeIdOf(string id) =>
+        _byId.TryGetValue(id, out var t) ? t : throw new KeyNotFoundException($"No enemy type '{id}'.");
+}

@@ -1,0 +1,54 @@
+namespace Bulwark.Data;
+
+using System.Collections.Generic;
+using Bulwark.Sim.Swarm;
+using Godot;
+
+/// <summary>An enemy type (GDD §8). Swarm instances are SoA rows in <c>EnemySim</c>, never nodes.</summary>
+[GlobalClass]
+public partial class EnemyDef : DefBase
+{
+    public override string IdPrefix => "enemy.";
+
+    [Export] public EnemySizeClass SizeClass { get; set; }
+
+    [ExportGroup("Body")]
+    /// <summary>Body radius, m.</summary>
+    [Export] public float Radius { get; set; } = 0.8f;
+    /// <summary>Body centre height above the ground, m.</summary>
+    [Export] public float Height { get; set; } = 0.9f;
+    [Export] public float MaxHp { get; set; } = 60f;
+
+    [ExportGroup("Movement")]
+    [Export] public float MaxSpeed { get; set; } = 7f;
+    [Export] public float Acceleration { get; set; } = 20f;
+    /// <summary>Per-individual speed spread, ± fraction.</summary>
+    [Export(PropertyHint.Range, "0,0.5,0.01")] public float SpeedVariance { get; set; } = 0.1f;
+
+    [ExportGroup("Economy")]
+    [Export] public int KillPoints { get; set; } = 1;
+
+    public EnemyStats ToStats() => new()
+    {
+        Id = Id,
+        SizeClass = SizeClass,
+        Radius = Radius,
+        Height = Height,
+        MaxSpeed = MaxSpeed,
+        Acceleration = Acceleration,
+        SpeedVariance = SpeedVariance,
+        MaxHp = MaxHp,
+        KillPoints = KillPoints,
+    };
+
+    protected override void ValidateFields(List<string> p)
+    {
+        Positive(p, nameof(Radius), Radius);
+        NonNegative(p, nameof(Height), Height);
+        Positive(p, nameof(MaxHp), MaxHp);
+        Positive(p, nameof(MaxSpeed), MaxSpeed);
+        Positive(p, nameof(Acceleration), Acceleration);
+        if (SpeedVariance is < 0f or > 0.5f) p.Add("SpeedVariance must be in 0..0.5.");
+        if (KillPoints < 0) p.Add("KillPoints must be >= 0.");
+    }
+}

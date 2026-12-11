@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://src/Data/EnemyDef.cs" id="1_enemy"]
+
+[resource]
+script = ExtResource("1_enemy")
+Id = "enemy.skitter"
+DisplayName = "Skitter"
+SizeClass = 0
+Radius = 0.8
+Height = 0.9
+MaxHp = 60.0
+MaxSpeed = 7.0
+Acceleration = 20.0
+SpeedVariance = 0.12
+KillPoints = 1

@@ -19,6 +19,7 @@ public sealed class DefCatalog
         "res://data/parts",
         "res://data/weapons",
         "res://data/rules",
+        "res://data/enemies",
     };
 
     private readonly Dictionary<string, DefBase> _byId = new();
@@ -105,6 +106,14 @@ public sealed class DefCatalog
             Weapon(loadout.RightArmId),
             Weapon(loadout.LeftArmId),
             Weapon(loadout.ShoulderId));
+    }
+
+    /// <summary>All enemy types as a compact table for the swarm sim.</summary>
+    public Bulwark.Sim.Swarm.EnemyTypeTable BuildEnemyTypeTable()
+    {
+        var stats = new List<Bulwark.Sim.Swarm.EnemyStats>();
+        foreach (var def in All<EnemyDef>()) stats.Add(def.ToStats());
+        return new Bulwark.Sim.Swarm.EnemyTypeTable(stats);
     }
 
     private WeaponStats? Weapon(string? id) =>

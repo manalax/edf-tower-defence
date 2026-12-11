@@ -19,6 +19,7 @@ config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 
 Bootstrap="*res://src/Core/Bootstrap.cs"
 DebugOverlay="*res://scripts/debug/debug_overlay.gd"
+SwarmDebugKeys="*res://scripts/debug/swarm_debug_keys.gd"
 
 [display]
 

@@ -16,6 +16,9 @@ public partial class MapRuntime : Node
 
     [Export] public HeightFieldData? HeightField { get; set; }
 
+    /// <summary>Enemies within this distance of the FOB have arrived, m (bunker half-diagonal ≈ 11 m + margin).</summary>
+    [Export] public float GoalRadius { get; set; } = 14f;
+
     private SimWorld? _world;
 
     public override void _Ready()
@@ -26,9 +29,26 @@ public partial class MapRuntime : Node
         var parent = GetParent<Node>();
         var raycaster = new PhysicsStaticRaycaster(GetViewport().World3D, CollectStaticBoxes(parent));
         _world.SetMap(hf, raycaster);
+
+        // Objectives from the level's marker groups (F3/F5 move these into MissionDef).
+        Vector3? goal = null;
+        var spawns = new List<Vector3>();
+        CollectMarkers(parent, ref goal, spawns);
+        if (goal is null) GD.PushWarning($"MapRuntime '{GetPath()}': no node in group 'fob'; enemies will idle.");
+        _world.SetObjectives(goal, GoalRadius, spawns.ToArray());
     }
 
     public override void _ExitTree() => _world?.Clear();
+
+    private static void CollectMarkers(Node node, ref Vector3? goal, List<Vector3> spawns)
+    {
+        if (node is Node3D n3)
+        {
+            if (goal is null && n3.IsInGroup("fob")) goal = n3.GlobalPosition;
+            if (n3.IsInGroup("spawn_points")) spawns.Add(n3.GlobalPosition);
+        }
+        foreach (var child in node.GetChildren()) CollectMarkers(child, ref goal, spawns);
+    }
 
     /// <summary>World boxes around every collision shape of static bodies on the static_world layer.</summary>
     private static List<Aabb> CollectStaticBoxes(Node root)

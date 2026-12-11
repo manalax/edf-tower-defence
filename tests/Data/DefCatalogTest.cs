@@ -88,6 +88,17 @@ public class DefCatalogTest
     }
 
     [TestCase]
+    public void SkitterDefLoadsIntoTheEnemyTypeTable()
+    {
+        var table = Load().BuildEnemyTypeTable();
+        AssertThat(table.Count).IsGreaterEqual(1);
+        var skitter = table[table.TypeIdOf("enemy.skitter")];
+        AssertThat(skitter.MaxSpeed).IsEqual(7f);
+        AssertThat(skitter.SizeClass).IsEqual(Bulwark.Sim.Swarm.EnemySizeClass.Small);
+        AssertThat(skitter.MaxHp).IsGreater(0f);
+    }
+
+    [TestCase]
     public void UnknownIdsGiveClearErrors()
     {
         AssertThrown(() => Load().Assemble(MechLoadout.Default with { BodyId = "body.nope" }))

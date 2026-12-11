@@ -50,8 +50,9 @@ Strategy: **single-player vertical slice first**, built on the host-authoritativ
   - Done 2026-12-11: `scenes/ui/hud.tscn`, `scripts/ui/{hud,hud_style,hud_center,hud_status,hud_weapons,hud_warnings}.gd`, HUD accessors on `MechController` + `Bootstrap.GetLocalMech()`, `src/Presentation/HudMath.cs`, canvas_items 1080p scaling; dummy tint removed. Tests: `HudMathTest`, `HudTest` (AP/energy/redline/speed/boost, lock box in 3P and 1P, brackets + pips + counter, lead ring ahead of the moving dummy, weapon rows/reload/energy cost). Readability pending owner playtest.
 
 ## M2 — The Swarm
-- [ ] **F2.1 EnemySim core.** SoA data, spawn/despawn pool, spatial hash, 30 Hz update, heightfield snapping. Enemies walk straight toward the FOB (no flow field yet).
+- [x] **F2.1 EnemySim core.** SoA data, spawn/despawn pool, spatial hash, 30 Hz update, heightfield snapping. Enemies walk straight toward the FOB (no flow field yet).
   - AC: benchmark: 2,000 enemies with sim ≤ 3 ms on the reference PC (or a recorded equivalent).
+  - Done 2026-12-11: `src/Sim/Swarm/{EnemySim,SpatialHash,EnemyStats,DebugSwarmCommand}.cs`, `src/Data/EnemyDef.cs`, `data/enemies/enemy_skitter.tres`, goal/spawn points in `SimWorld`, `src/Presentation/EnemyPlaceholderRenderer.cs`, `scripts/debug/swarm_debug_keys.gd` (F6/Shift+F6/F7). Tests: `SpatialHashTest`, `EnemySimTest`, `DebugSwarmCommandTest`, `SwarmSandboxTest`, FCS-on-enemy. **Bench `tests/bench/enemy_sim.tscn` (dev Mac, recorded equivalent): 2,000 enemies = 0.48 ms median/tick optimized (0.97 ms Debug build), hash rebuild 0.14 ms; 4,000 = 0.68 ms.**
 - [ ] **F2.2 Swarm rendering.** MultiMesh per type, bulk buffer upload, interpolation, chunked culling. Placeholder VAT pipeline (one walk clip).
   - AC: 2,000 animated enemies at 60 FPS in the benchmark scene.
 - [ ] **F2.3 Flow field.** Cost field (terrain + static obstacles), integration + direction field, one size class, worker-thread recompute + swap, debug draw.

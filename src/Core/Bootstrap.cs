@@ -1,11 +1,13 @@
 namespace Bulwark.Core;
 
+using System;
 using Bulwark.Data;
 using Bulwark.Mech;
 using Bulwark.Mech.Commands;
 using Bulwark.Net;
 using Bulwark.Net.Commands;
 using Bulwark.Sim.Projectiles;
+using Bulwark.Sim.Swarm;
 using Bulwark.Sim.Targets;
 using Bulwark.Sim.World;
 using Godot;
@@ -38,7 +40,8 @@ public partial class Bootstrap : Node
         Services.Register(Clock);
         Services.Register(Events);
         Services.Register(Debug);
-        Services.Register(DefCatalog.LoadFromFolders(DefCatalog.DefaultFolders));
+        var catalog = DefCatalog.LoadFromFolders(DefCatalog.DefaultFolders);
+        Services.Register(catalog);
 
         // Single player = host with zero remote clients over a loopback transport (ARCHITECTURE §3).
         // M6 swaps the transport for ENet/Steam; everything else stays the same.
@@ -64,6 +67,19 @@ public partial class Bootstrap : Node
         Services.Register(targets);
         Services.Register(dummies);
         Clock.Register(dummies, DummyTargets.TickOrder);
+        var enemyTypes = catalog.BuildEnemyTypeTable();
+        var enemies = new EnemySim(enemyTypes, world, Events);
+        Services.Register(enemies);
+        targets.Add(enemies);
+        Clock.Register(enemies, EnemySim.TickOrder);
+        if (enemyTypes.TryGetTypeId("enemy.skitter", out byte skitter))
+            SwarmCommands.Register(dispatcher, enemies, world, OS.IsDebugBuild(), skitter);
+        Debug.AddProvider("Swarm", "alive", () => enemies.Count);
+        Debug.AddProvider("Swarm", "at goal", () => enemies.AtGoalCount);
+        Debug.AddProvider("Swarm", "spawned total", () => enemies.TotalSpawned);
+        Debug.AddProvider("Swarm", "dropped", () => enemies.Dropped);
+        Debug.AddProvider("Swarm", "sim ms", () => enemies.LastTickMs, "0.000");
+
         var playerProjectiles = new PlayerProjectiles(world, Events, targets);
         Services.Register(playerProjectiles);
         Clock.Register(new MechWeaponsSystem(mechs, playerProjectiles.Pool), MechWeaponsSystem.TickOrder);
@@ -103,6 +119,13 @@ public partial class Bootstrap : Node
     }
 
     // ---- GDScript-facing accessors (UI/debug glue reads these through the autoload) ----
+
+    /// <summary>
+    /// Debug swarm control for the F6/F7 keys: sends a <see cref="DebugSwarmCommand"/> through the command
+    /// pipeline (1 = spawn burst of <paramref name="count"/>, 2 = clear). The host rejects it in release builds.
+    /// </summary>
+    public void SendDebugSwarm(int action, int count) =>
+        Services.Get<CommandSender>().Send(new DebugSwarmCommand { Action = (DebugSwarmAction)action, Count = (ushort)Math.Clamp(count, 0, 65535) });
 
     /// <summary>The local pilot's mech (single player: the host's), or null. Used by the HUD.</summary>
     public MechController? GetLocalMech() =>
