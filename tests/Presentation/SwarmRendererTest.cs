@@ -69,16 +69,25 @@ public class SwarmRendererTest
         await PhysicsFrames(root, 5);
         var enemies = Bootstrap.Services.Get<EnemySim>();
         var renderer = root.GetNode<SwarmRenderer>("EnemyRenderer");
-        // Chunk borders on the greybox are every 64 m from −256: z = −64 is one. Walking south toward the FOB.
-        ushort id = enemies.Spawn(enemies.Types.TypeIdOf("enemy.skitter"), new Vector3(0, 0, -68));
-        await runner.SimulateFrames(2);
-        int chunkBefore = renderer.DebugBuckets().Single().Chunk;
-        int frames = 0;
-        while (enemies.Position[enemies.SlotOf(id)].Z < -62f && frames++ < 200) await PhysicsFrames(root, 1);
-        await runner.SimulateFrames(2);
-        int chunkAfter = renderer.DebugBuckets().Single().Chunk;
-        AssertThat(chunkAfter).IsNotEqual(chunkBefore);
-        AssertThat(chunkAfter).IsEqual(renderer.Chunks!.IndexOf(0, enemies.Position[enemies.SlotOf(id)].Z));
+        // Chunk borders on the greybox are every 64 m from −256: z = −64 is one. Walking south toward the FOB
+        // (along the flow field, so x drifts: compare against the enemy's actual position).
         enemies.Clear();
+        try
+        {
+            ushort id = enemies.Spawn(enemies.Types.TypeIdOf("enemy.skitter"), new Vector3(0, 0, -68));
+            await runner.SimulateFrames(2);
+            int chunkBefore = renderer.DebugBuckets().Single().Chunk;
+            int frames = 0;
+            while (enemies.Position[enemies.SlotOf(id)].Z < -62f && frames++ < 200) await PhysicsFrames(root, 1);
+            await runner.SimulateFrames(2);
+            int chunkAfter = renderer.DebugBuckets().Single().Chunk;
+            var p = enemies.Position[enemies.SlotOf(id)];
+            AssertThat(chunkAfter).IsNotEqual(chunkBefore);
+            AssertThat(chunkAfter).IsEqual(renderer.Chunks!.IndexOf(p.X, p.Z));
+        }
+        finally
+        {
+            enemies.Clear();
+        }
     }
 }

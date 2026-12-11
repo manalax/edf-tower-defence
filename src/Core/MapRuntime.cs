@@ -2,6 +2,7 @@ namespace Bulwark.Core;
 
 using System.Collections.Generic;
 using Bulwark.Data;
+using Bulwark.Sim.Flow;
 using Bulwark.Sim.World;
 using Godot;
 
@@ -36,9 +37,45 @@ public partial class MapRuntime : Node
         CollectMarkers(parent, ref goal, spawns);
         if (goal is null) GD.PushWarning($"MapRuntime '{GetPath()}': no node in group 'fob'; enemies will idle.");
         _world.SetObjectives(goal, GoalRadius, spawns.ToArray());
+
+        // Ground flow field (F2.3): rasterize static collision into the cost field at load; solve on a worker.
+        if (hf is not null && goal is { } g && Bootstrap.Services.TryGet(out FlowFieldService? flow))
+        {
+            var cost = new CostField(FlowGrid.Over(hf));
+            RasterizeStatics(parent, cost, FlowFieldService.SmallClearance);
+            flow.SetMap(cost, g.X, g.Z, GoalRadius);
+        }
     }
 
-    public override void _ExitTree() => _world?.Clear();
+    public override void _ExitTree()
+    {
+        if (Bootstrap.Services.TryGet(out FlowFieldService? flow)) flow.ClearMap();
+        _world?.Clear();
+    }
+
+    /// <summary>Static-world collision shapes into the cost field: exact boxes (Y-rotated) and cylinders,
+    /// world AABBs for anything else.</summary>
+    private static void RasterizeStatics(Node node, CostField cost, float erode)
+    {
+        if (node is CollisionShape3D { Shape: { } shape } cs && cs.GetParent() is StaticBody3D body && (body.CollisionLayer & StaticWorldMask) != 0)
+        {
+            var xf = cs.GlobalTransform;
+            switch (shape)
+            {
+                case BoxShape3D box:
+                    cost.RasterizeBox(xf, box.Size, erode);
+                    break;
+                case CylinderShape3D cyl when Mathf.Abs(xf.Basis.Y.Normalized().Y) > 0.999f:
+                    float scale = new Vector2(xf.Basis.X.X, xf.Basis.X.Z).Length();
+                    cost.RasterizeCircle(xf.Origin.X, xf.Origin.Z, cyl.Radius * scale, erode);
+                    break;
+                default:
+                    cost.RasterizeAabb(xf * shape.GetDebugMesh().GetAabb(), erode);
+                    break;
+            }
+        }
+        foreach (var child in node.GetChildren()) RasterizeStatics(child, cost, erode);
+    }
 
     private static void CollectMarkers(Node node, ref Vector3? goal, List<Vector3> spawns)
     {

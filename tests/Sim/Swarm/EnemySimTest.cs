@@ -118,6 +118,69 @@ public class EnemySimTest
         AssertThat(speeds.Max() - speeds.Min()).IsGreater(0.5f); // individuals really differ
     }
 
+    private static Bulwark.Sim.Flow.FlowFieldSnapshot WallField(SimWorld world, out Bulwark.Sim.Flow.CostField cost)
+    {
+        cost = new Bulwark.Sim.Flow.CostField(new Bulwark.Sim.Flow.FlowGrid(-100, -100, 2, 100, 100));
+        cost.RasterizeBox(new Transform3D(Basis.Identity, Vector3.Zero), new Vector3(60, 5, 4), 0.8f); // wall x ∈ [−30, 30] at z = 0
+        var snap = Bulwark.Tests.Sim.Flow.FlowTestUtil.Solve(cost, world.Goal!.Value.X, world.Goal!.Value.Z, world.GoalRadius);
+        world.SetFlowField(snap);
+        return snap;
+    }
+
+    [TestCase]
+    public void FollowsTheFlowFieldAroundAWallWithoutEnteringIt()
+    {
+        var rig = new Rig();
+        var field = WallField(rig.World, out _);
+        ushort id = rig.Sim.Spawn(0, new Vector3(3, 0, -60));
+        int s = rig.Sim.SlotOf(id);
+        bool everSolid = false;
+        int ticks = 0;
+        while (rig.Sim.State[s] != EnemyState.AtGoal && ticks++ < 900)
+        {
+            rig.Sim.Step(Dt);
+            everSolid |= field.IsSolidAt(rig.Sim.Position[s].X, rig.Sim.Position[s].Z);
+        }
+        AssertThat(rig.Sim.State[s]).IsEqual(EnemyState.AtGoal);
+        AssertThat(everSolid).IsFalse();
+        AssertThat(ticks).IsGreater(470); // longer than the straight 126 m at ~7 m/s (~540 ticks with the detour)
+    }
+
+    [TestCase]
+    public void SlidesAlongWallsAndPopsOutOfSolids()
+    {
+        var rig = new Rig();
+        var field = WallField(rig.World, out _);
+        // Fake a field that points straight into the wall at 45°: per-axis collision keeps the X component.
+        for (int c = 0; c < field.DirX.Length; c++) { field.DirX[c] = 0.7071f; field.DirZ[c] = 0.7071f; }
+        ushort id = rig.Sim.Spawn(0, new Vector3(0, 0, -6));
+        int s = rig.Sim.SlotOf(id);
+        rig.Ticks(30);
+        var p = rig.Sim.Position[s];
+        AssertThat(field.IsSolidAt(p.X, p.Z)).IsFalse();
+        AssertThat(p.X).IsGreater(4f);   // slid sideways
+        AssertThat(p.Z).IsLessEqual(-3.99f); // but not into it: |z| ≤ 3.8 (2 + 0.8 clearance + half cell) is solid
+
+        // Spawned inside the wall: pushed out to the nearest free cell on the first tick.
+        ushort inside = rig.Sim.Spawn(0, new Vector3(-10, 0, 0.5f));
+        rig.Ticks(1);
+        var q = rig.Sim.Position[rig.Sim.SlotOf(inside)];
+        AssertThat(field.IsSolidAt(q.X, q.Z)).IsFalse();
+        AssertThat(MathF.Abs(q.Z)).IsLess(6f);
+    }
+
+    [TestCase]
+    public void WithoutAFieldEnemiesStillWalkStraight()
+    {
+        var rig = new Rig();
+        AssertThat(rig.World.Flow).IsNull();
+        ushort id = rig.Sim.Spawn(0, new Vector3(0, 0, -60));
+        rig.Ticks(60);
+        var p = rig.Sim.Position[rig.Sim.SlotOf(id)];
+        AssertThat(MathF.Abs(p.X)).IsLess(0.01f);
+        AssertThat(p.Z).IsGreater(-50f);
+    }
+
     [TestCase]
     public void AnimPhaseAdvancesByDistanceOverStride()
     {

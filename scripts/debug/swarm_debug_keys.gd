@@ -1,5 +1,5 @@
 ## Sandbox swarm debug keys (F2.1, debug builds only): F6 spawns 100 Skitters at the map spawn point,
-## Shift+F6 spawns 500, F7 removes all enemies. Sends a debug command through the C# command pipeline
+## Shift+F6 spawns 500, F7 removes all enemies, F8 toggles the flow-field test wall (F2.3). Sends a debug command through the C# command pipeline
 ## (Bootstrap.SendDebugSwarm); it never touches the sim directly.
 extends Node
 
@@ -26,4 +26,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		KEY_F7:
 			_bootstrap.SendDebugSwarm(ACTION_CLEAR, 0)
+			get_viewport().set_input_as_handled()
+		KEY_F8:
+			_bootstrap.SendDebugFlowWall()
 			get_viewport().set_input_as_handled()

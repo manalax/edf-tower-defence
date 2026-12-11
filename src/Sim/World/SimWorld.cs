@@ -29,6 +29,12 @@ public sealed class SimWorld
     /// <summary>Map enemy spawn points (GDD §9.3).</summary>
     public Vector3[] SpawnPoints { get; private set; } = System.Array.Empty<Vector3>();
 
+    /// <summary>The published ground flow field for the Small size class (F2.3); null until the first solve
+    /// of the current map finishes. Swapped by <c>FlowFieldService</c> on the main thread.</summary>
+    public Bulwark.Sim.Flow.FlowFieldSnapshot? Flow { get; private set; }
+
+    public void SetFlowField(Bulwark.Sim.Flow.FlowFieldSnapshot? flow) => Flow = flow;
+
     /// <summary>Bumped on every map change.</summary>
     public int Version { get; private set; }
 
@@ -51,5 +57,6 @@ public sealed class SimWorld
     {
         SetMap(null, null);
         SetObjectives(null, 0f, null);
+        Flow = null;
     }
 }

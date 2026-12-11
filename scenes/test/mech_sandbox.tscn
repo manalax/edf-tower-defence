@@ -10,6 +10,7 @@
 [ext_resource type="Script" path="res://src/Presentation/TrainingRange.cs" id="8_range"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="9_hud"]
 [ext_resource type="Script" path="res://src/Presentation/SwarmRenderer.cs" id="10_swarm"]
+[ext_resource type="Script" path="res://src/Presentation/FlowFieldDebugDraw.cs" id="11_flowdbg"]
 
 [node name="MechSandbox" type="Node3D"]
 
@@ -44,3 +45,6 @@ script = ExtResource("8_range")
 
 [node name="EnemyRenderer" type="Node3D" parent="."]
 script = ExtResource("10_swarm")
+
+[node name="FlowFieldDebugDraw" type="Node3D" parent="."]
+script = ExtResource("11_flowdbg")

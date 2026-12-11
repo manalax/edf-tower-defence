@@ -17,6 +17,7 @@ public static class CommandCatalog
         var registry = new CommandRegistry();
         registry.Register<PlayerInputCommand>(1);   // F1.1
         registry.Register<Bulwark.Sim.Swarm.DebugSwarmCommand>(900); // F2.1, debug range 900–999
+        registry.Register<Bulwark.Sim.Flow.DebugFlowWallCommand>(901); // F2.3
         // Gameplay commands are added by the features that introduce them, e.g.:
         // registry.Register<BuildRequest>(10);   // F3.3
         return registry;

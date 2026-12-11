@@ -5,6 +5,7 @@ using Bulwark.Data;
 using Bulwark.Mech;
 using Bulwark.Mech.Commands;
 using Bulwark.Net;
+using Bulwark.Sim.Flow;
 using Bulwark.Net.Commands;
 using Bulwark.Sim.Projectiles;
 using Bulwark.Sim.Swarm;
@@ -67,6 +68,15 @@ public partial class Bootstrap : Node
         Services.Register(targets);
         Services.Register(dummies);
         Clock.Register(dummies, DummyTargets.TickOrder);
+        var flow = new FlowFieldService(world);
+        Services.Register(flow);
+        Clock.Register(flow, FlowFieldService.TickOrder);
+        FlowCommands.Register(dispatcher, flow, OS.IsDebugBuild());
+        Debug.AddProvider("Flow", "generation", () => flow.Generation);
+        Debug.AddProvider("Flow", "solve ms", () => flow.LastSolveMs, "0.0");
+        Debug.AddProvider("Flow", "latency ms", () => flow.LastLatencyMs, "0.0");
+        Debug.AddProvider("Flow", "reachable cells", () => flow.Current?.ReachableCells ?? 0);
+        Debug.AddProvider("Flow", "blockers", () => flow.Cost?.BlockerCount ?? 0);
         var enemyTypes = catalog.BuildEnemyTypeTable();
         var enemies = new EnemySim(enemyTypes, world, Events);
         Services.Register(enemies);
@@ -124,6 +134,9 @@ public partial class Bootstrap : Node
     /// Debug swarm control for the F6/F7 keys: sends a <see cref="DebugSwarmCommand"/> through the command
     /// pipeline (1 = spawn burst of <paramref name="count"/>, 2 = clear). The host rejects it in release builds.
     /// </summary>
+    /// <summary>F8 (debug): toggles the flow-field test wall through a <see cref="DebugFlowWallCommand"/>.</summary>
+    public void SendDebugFlowWall() => Services.Get<CommandSender>().Send(new DebugFlowWallCommand { Toggle = 1 });
+
     public void SendDebugSwarm(int action, int count) =>
         Services.Get<CommandSender>().Send(new DebugSwarmCommand { Action = (DebugSwarmAction)action, Count = (ushort)Math.Clamp(count, 0, 65535) });
 

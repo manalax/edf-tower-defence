@@ -33,7 +33,7 @@ public readonly record struct EnemyReachedGoal(ushort NetId, byte TypeId);
 /// <summary>
 /// The swarm (F2.1, ARCHITECTURE §4): host-side struct-of-arrays enemy simulation with a fixed-capacity
 /// pool, a spatial hash rebuilt every tick, 30 Hz movement and heightfield Y snapping. F2.1 movement is a
-/// straight line to the goal (flow field F2.3, separation F2.4, combat F2.5). Never one node per enemy.
+/// the flow field (F2.3) with hard cell collision (separation F2.4, combat F2.5). Never one node per enemy.
 /// <para>
 /// <see cref="NetId"/> is a rolling u16 (1..65535) that skips IDs still alive; it is also the FCS lock
 /// target ID, so a recycled slot never inherits a lock. Allocation-free per tick.
@@ -46,6 +46,9 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
 
     public const int DefaultCapacity = 4096;
     public const float DefaultCellSize = 4f;
+
+    /// <summary>Push-out search radius, flow cells.</summary>
+    public const int PushOutRings = 8;
 
     // ---- SoA (ARCHITECTURE §4.1) ----
     public readonly Vector3[] Position;
@@ -236,6 +239,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
 
         var hf = _world.HeightField;
         var goal = _world.Goal;
+        var flow = _world.Flow;
         float goalR2 = _world.GoalRadius * _world.GoalRadius;
 
         for (int i = 0; i < Count; i++)
@@ -246,6 +250,13 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
             PrevPosition[s] = pos;
             PrevHeading[s] = Heading[s];
             var vel = Velocity[s];
+
+            // Inside a solid cell (a blocker appeared on top of it; later: knockback): pop to the nearest free cell.
+            if (flow is not null && flow.IsSolidAt(pos.X, pos.Z) && flow.TryNearestFree(pos.X, pos.Z, PushOutRings, out float fx, out float fz))
+            {
+                pos.X = fx;
+                pos.Z = fz;
+            }
 
             if (State[s] == EnemyState.Advancing && goal is { } g)
             {
@@ -260,9 +271,13 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
                 }
                 else
                 {
+                    // Desired direction: the flow field (F2.3), else straight at the goal (no field yet,
+                    // inside the goal area, or unreachable).
                     float inv = 1f / MathF.Sqrt(d2);
+                    float dirX = dx * inv, dirZ = dz * inv;
+                    if (flow is not null && flow.SampleDirection(pos.X, pos.Z, out float sx, out float sz)) { dirX = sx; dirZ = sz; }
                     float speed = type.MaxSpeed * SpeedScale[s];
-                    float tx = dx * inv * speed, tz = dz * inv * speed;
+                    float tx = dirX * speed, tz = dirZ * speed;
                     // Approach the desired velocity at Acceleration.
                     float ex = tx - vel.X, ez = tz - vel.Z;
                     float err = MathF.Sqrt(ex * ex + ez * ez);
@@ -276,8 +291,21 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
                 vel = Vector3.Zero; // idle (no goal) or arrived
             }
 
-            pos.X += vel.X * dt;
-            pos.Z += vel.Z * dt;
+            if (flow is null)
+            {
+                pos.X += vel.X * dt;
+                pos.Z += vel.Z * dt;
+            }
+            else
+            {
+                // Hard cell collision, per axis, so enemies slide along walls instead of entering solids.
+                float nx = pos.X + vel.X * dt;
+                if (flow.IsSolidAt(nx, pos.Z)) vel.X = 0f;
+                else pos.X = nx;
+                float nz = pos.Z + vel.Z * dt;
+                if (flow.IsSolidAt(pos.X, nz)) vel.Z = 0f;
+                else pos.Z = nz;
+            }
             pos.Y = hf is not null ? hf.Sample(pos.X, pos.Z) + type.Height : pos.Y;
             vel.Y = 0f;
             Position[s] = pos;
