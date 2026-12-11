@@ -20,6 +20,7 @@ public class EnemySimTest
     {
         Id = "enemy.skitter", SizeClass = EnemySizeClass.Small, Radius = 0.8f, Height = 0.9f, MaxSpeed = 7f,
         Acceleration = 20f, SpeedVariance = 0.12f, MaxHp = 60f, KillPoints = 1, StrideLength = 1.6f,
+        SeparationRadius = 3.0f, SeparationWeight = 2.0f, OverlapPush = 0.8f,
     };
 
 #pragma warning disable GdUnit0501 // Godot math structs only
@@ -100,6 +101,7 @@ public class EnemySimTest
     public void WalksStraightAtTheGoalAtItsSpeedWithVariance()
     {
         var rig = new Rig();
+        rig.Sim.SeparationEnabled = false; // F2.1 steering in isolation (1 m grid: separation would spread it)
         for (int i = 0; i < 200; i++) rig.Sim.Spawn(0, new Vector3(i % 20 - 10, 0, -80 + i / 20));
         rig.Ticks(30); // 1 s: past the 0.35 s acceleration
         var speeds = new List<float>();

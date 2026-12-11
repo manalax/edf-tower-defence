@@ -33,12 +33,18 @@ public partial class EnemySimBench : Node, ISimTickable
     private int _n;
     private double _renderSum, _renderMax;
     private long _frames, _respawned;
+    private long _checksSum;
 
     public override void _Ready()
     {
+        bool separation = true;
         foreach (var arg in OS.GetCmdlineUserArgs())
+        {
             if (arg.StartsWith("--target=") && int.TryParse(arg["--target=".Length..], out int t)) Target = t;
+            if (arg == "--no-separation") separation = false;
+        }
         _enemies = Bootstrap.Services.Get<EnemySim>();
+        _enemies.SeparationEnabled = separation;
         _renderer = GetNode<SwarmRenderer>("../EnemyRenderer");
         _type = _enemies.Types.TypeIdOf("enemy.skitter");
         CallDeferred(MethodName.Populate);
@@ -84,6 +90,7 @@ public partial class EnemySimBench : Node, ISimTickable
         {
             _sim[_n] = _enemies.LastTickMs;
             _hash[_n] = _enemies.LastHashMs;
+            _checksSum += _enemies.LastNeighbourChecks;
             _n++;
         }
         _renderSum += _renderer.LastUpdateMs;
@@ -100,6 +107,7 @@ public partial class EnemySimBench : Node, ISimTickable
         GD.Print($"BENCH enemy_sim: alive={_enemies.Count} frames={_frames} fps={_frames / _elapsed:0} respawned={_respawned}");
         GD.Print($"BENCH   sim ms/tick median={median:0.000} p95={p95:0.000} max={max:0.000} (budget {BudgetMs} ms, judged on median)");
         GD.Print($"BENCH   hash rebuild ms median={hash[_n / 2]:0.000}");
+        GD.Print($"BENCH   separation={(_enemies.SeparationEnabled ? "on" : "off")} neighbour checks/tick avg={_checksSum / Math.Max(1, _n):0} | deep overlap now={_enemies.OverlapFraction() * 100f:0.0}%");
         GD.Print($"BENCH   swarm render ms/frame avg={_renderSum / _frames:0.000} max={_renderMax:0.000}");
         GD.Print($"BENCH   build: {(optimized ? "optimized" : "DEBUG (JIT optimizer off; numbers ~2x high)")}");
         GetTree().Quit(median <= BudgetMs ? 0 : 1);

@@ -29,23 +29,31 @@ public class FlowFieldSandboxTest
         return (root, world, flow);
     }
 
-    /// <summary>Runs a private EnemySim over the live greybox world until all arrive; counts solid ticks.</summary>
-    private static (int Arrived, int SolidTicks, int Ticks) Run(SimWorld world, EnemySim template, Vector3 from, int count, float scatter, int maxTicks)
+    /// <summary>
+    /// Runs a private EnemySim over the live greybox world until every enemy has reached the FOB area (arrived,
+    /// or pressing at the crowd's edge within GoalRadius + contact margin + 6 m: arrival is a stop-gap until
+    /// F3.1); counts ticks spent inside solid cells.
+    /// </summary>
+    private static (int Reached, int SolidTicks, int Ticks, EnemySim Sim) Run(SimWorld world, EnemySim template, Vector3 from, int count, float scatter, int maxTicks)
     {
         var sim = new EnemySim(template.Types, world, null, 1024);
         sim.SpawnBurst(template.Types.TypeIdOf("enemy.skitter"), from, count, scatter);
-        int solid = 0, t = 0;
-        for (; t < maxTicks && sim.AtGoalCount < sim.Count; t++)
+        var g = world.Goal!.Value;
+        float near = world.GoalRadius + EnemySim.ContactArrivalMargin + 6f;
+        int solid = 0, t = 0, reached = 0;
+        for (; t < maxTicks && reached < sim.Count; t++)
         {
             sim.Step(Dt);
             var f = world.Flow!;
+            reached = 0;
             for (int i = 0; i < sim.Count; i++)
             {
                 var p = sim.Position[sim.ActiveSlot(i)];
                 if (f.IsSolidAt(p.X, p.Z)) solid++;
+                if (new Vector2(p.X - g.X, p.Z - g.Z).Length() <= near) reached++;
             }
         }
-        return (sim.AtGoalCount, solid, t);
+        return (reached, solid, t, sim);
     }
 
     [TestCase(Timeout = 120000)]
@@ -69,9 +77,27 @@ public class FlowFieldSandboxTest
         var spawn = world.SpawnPoints[0];
         AssertThat(float.IsFinite(world.Flow!.Distance[world.Flow.Grid.IndexOf(spawn.X, spawn.Z)])).IsTrue();
 
-        var (arrived, solid, ticks) = Run(world, Bootstrap.Services.Get<EnemySim>(), spawn, 100, 12f, 30 * 90);
-        AssertThat(arrived).OverrideFailureMessage($"{arrived}/100 arrived in {ticks} ticks").IsEqual(100);
+        var (reached, solid, ticks, sim) = Run(world, Bootstrap.Services.Get<EnemySim>(), spawn, 100, 12f, 30 * 90);
+        AssertThat(reached).OverrideFailureMessage($"{reached}/100 reached the FOB in {ticks} ticks").IsEqual(100);
         AssertThat(solid).IsEqual(0);
+        AssertThat(sim.AtGoalCount).IsGreater(30); // the rest press at the crowd edge (stop-gap arrival)
+    }
+
+    [TestCase(Timeout = 120000)]
+    public async Task GreyboxSwarmStaysSpreadOnTheWay()
+    {
+        var runner = ISceneRunner.Load(SandboxScene, autoFree: true);
+        var (_, world, _) = await Load(runner);
+        var template = Bootstrap.Services.Get<EnemySim>();
+        var sim = new EnemySim(template.Types, world, null, 1024);
+        sim.SpawnBurst(template.Types.TypeIdOf("enemy.skitter"), world.SpawnPoints[0], 300, 12f);
+        float worst = 0f;
+        for (int t = 1; t <= 30 * 25; t++) // mid-route, through the props
+        {
+            sim.Step(Dt);
+            if (t >= 30 * 5 && t % 30 == 0) worst = MathF.Max(worst, sim.OverlapFraction());
+        }
+        AssertThat(worst).OverrideFailureMessage($"worst deep-overlap fraction {worst:0.000}").IsLess(0.05f);
     }
 
     [TestCase(Timeout = 120000)]
@@ -91,8 +117,8 @@ public class FlowFieldSandboxTest
         AssertThat(world.Flow.Kind[wallCell]).IsEqual(CellKind.Blocker);
 
         // Enemies released just south of the wall go around it (open detour), never through it.
-        var (arrived, solid, _) = Run(world, Bootstrap.Services.Get<EnemySim>(), new Vector3(0, 0, -80), 40, 6f, 30 * 60);
-        AssertThat(arrived).IsEqual(40);
+        var (reached, solid, _, _) = Run(world, Bootstrap.Services.Get<EnemySim>(), new Vector3(0, 0, -80), 40, 6f, 30 * 60);
+        AssertThat(reached).IsEqual(40);
         AssertThat(solid).IsEqual(0);
 
         // Toggle off again.

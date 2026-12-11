@@ -36,6 +36,15 @@ public readonly record struct EnemyStats
 
     /// <summary>Metres travelled per walk cycle; AnimPhase advances distance / StrideLength (F2.2).</summary>
     public float StrideLength { get; init; }
+
+    /// <summary>Neighbours closer than this push each other apart (steering), m (F2.4).</summary>
+    public float SeparationRadius { get; init; }
+
+    /// <summary>Separation steering strength relative to the flow direction.</summary>
+    public float SeparationWeight { get; init; }
+
+    /// <summary>Fraction of residual body overlap resolved per tick (positional correction), 0..1.</summary>
+    public float OverlapPush { get; init; }
 }
 
 /// <summary>

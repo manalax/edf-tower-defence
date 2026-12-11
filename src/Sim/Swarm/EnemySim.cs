@@ -33,7 +33,7 @@ public readonly record struct EnemyReachedGoal(ushort NetId, byte TypeId);
 /// <summary>
 /// The swarm (F2.1, ARCHITECTURE §4): host-side struct-of-arrays enemy simulation with a fixed-capacity
 /// pool, a spatial hash rebuilt every tick, 30 Hz movement and heightfield Y snapping. F2.1 movement is a
-/// the flow field (F2.3) with hard cell collision (separation F2.4, combat F2.5). Never one node per enemy.
+/// the flow field (F2.3) with hard cell collision and neighbour separation (F2.4; combat F2.5). Never one node per enemy.
 /// <para>
 /// <see cref="NetId"/> is a rolling u16 (1..65535) that skips IDs still alive; it is also the FCS lock
 /// target ID, so a recycled slot never inherits a lock. Allocation-free per tick.
@@ -49,6 +49,18 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
 
     /// <summary>Push-out search radius, flow cells.</summary>
     public const int PushOutRings = 8;
+
+    /// <summary>ARCHITECTURE §4.2: neighbours used for separation per enemy per tick.</summary>
+    public const int MaxNeighbours = 8;
+
+    /// <summary>F2.4: an enemy touching an arrived one within GoalRadius + this also arrives, m.</summary>
+    public const float ContactArrivalMargin = 6f;
+
+    /// <summary>Gap still counted as touching, m.</summary>
+    public const float ContactSlack = 0.1f;
+
+    /// <summary>Cap on the overlap correction per tick, m.</summary>
+    public const float MaxPushPerTick = 0.5f;
 
     // ---- SoA (ARCHITECTURE §4.1) ----
     public readonly Vector3[] Position;
@@ -124,6 +136,12 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     public double LastTickMs { get; private set; }
 
     public double LastHashMs { get; private set; }
+
+    /// <summary>F2.4 neighbour separation (benches/tests can turn it off for comparison).</summary>
+    public bool SeparationEnabled { get; set; } = true;
+
+    /// <summary>Neighbour candidates distance-tested last tick.</summary>
+    public long LastNeighbourChecks { get; private set; }
 
     /// <summary>The spatial hash as of the start of the last tick.</summary>
     public SpatialHash Hash => _hash;
@@ -242,14 +260,34 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         var flow = _world.Flow;
         float goalR2 = _world.GoalRadius * _world.GoalRadius;
 
+        // Snapshot pass: neighbour reads use tick-start positions (PrevPosition), so the result does not depend
+        // on update order (F2.4). The hash above was built from the same positions.
+        for (int i = 0; i < Count; i++)
+        {
+            int s = _active[i];
+            PrevPosition[s] = Position[s];
+            PrevHeading[s] = Heading[s];
+        }
+
+        float contactR = _world.GoalRadius + ContactArrivalMargin;
+        float contactR2 = contactR * contactR;
+        bool separate = SeparationEnabled;
+        long checks = 0;
+
         for (int i = 0; i < Count; i++)
         {
             int s = _active[i];
             ref readonly var type = ref _types[TypeId[s]];
             var pos = Position[s];
-            PrevPosition[s] = pos;
-            PrevHeading[s] = Heading[s];
             var vel = Velocity[s];
+
+            if (State[s] != EnemyState.Advancing || goal is not { } g)
+            {
+                // Idle (no goal) or arrived: holds position as a fixed body for the others.
+                Velocity[s] = Vector3.Zero;
+                StateTimer[s] += dt;
+                continue;
+            }
 
             // Inside a solid cell (a blocker appeared on top of it; later: knockback): pop to the nearest free cell.
             if (flow is not null && flow.IsSolidAt(pos.X, pos.Z) && flow.TryNearestFree(pos.X, pos.Z, PushOutRings, out float fx, out float fz))
@@ -258,51 +296,75 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
                 pos.Z = fz;
             }
 
-            if (State[s] == EnemyState.Advancing && goal is { } g)
+            // Neighbours (F2.4): separation steering, overlap correction, contact with arrived enemies.
+            float sepX = 0f, sepZ = 0f, pushX = 0f, pushZ = 0f, nX = 0f, nZ = 0f;
+            bool touchesArrived = false;
+            if (separate) checks += Neighbours(s, in type, out sepX, out sepZ, out pushX, out pushZ, out nX, out nZ, out touchesArrived);
+
+            float dx = g.X - pos.X, dz = g.Z - pos.Z;
+            float d2 = dx * dx + dz * dz;
+            if (d2 <= goalR2 || (touchesArrived && d2 <= contactR2))
             {
-                float dx = g.X - pos.X, dz = g.Z - pos.Z;
-                float d2 = dx * dx + dz * dz;
-                if (d2 <= goalR2)
-                {
-                    State[s] = EnemyState.AtGoal;
-                    vel = Vector3.Zero;
-                    AtGoalCount++;
-                    _events?.Publish(new EnemyReachedGoal(NetId[s], TypeId[s]));
-                }
-                else
-                {
-                    // Desired direction: the flow field (F2.3), else straight at the goal (no field yet,
-                    // inside the goal area, or unreachable).
-                    float inv = 1f / MathF.Sqrt(d2);
-                    float dirX = dx * inv, dirZ = dz * inv;
-                    if (flow is not null && flow.SampleDirection(pos.X, pos.Z, out float sx, out float sz)) { dirX = sx; dirZ = sz; }
-                    float speed = type.MaxSpeed * SpeedScale[s];
-                    float tx = dirX * speed, tz = dirZ * speed;
-                    // Approach the desired velocity at Acceleration.
-                    float ex = tx - vel.X, ez = tz - vel.Z;
-                    float err = MathF.Sqrt(ex * ex + ez * ez);
-                    float step = type.Acceleration * dt;
-                    if (err <= step) { vel.X = tx; vel.Z = tz; }
-                    else { vel.X += ex / err * step; vel.Z += ez / err * step; }
-                }
-            }
-            else
-            {
-                vel = Vector3.Zero; // idle (no goal) or arrived
+                State[s] = EnemyState.AtGoal;
+                Velocity[s] = Vector3.Zero;
+                Position[s] = pos;
+                AtGoalCount++;
+                _events?.Publish(new EnemyReachedGoal(NetId[s], TypeId[s]));
+                StateTimer[s] += dt;
+                continue;
             }
 
+            // Desired direction: the flow field (F2.3), else straight at the goal (no field yet, inside the goal
+            // area, or unreachable); plus separation from neighbours, clamped to the enemy's speed.
+            float inv = 1f / MathF.Sqrt(d2);
+            float dirX = dx * inv, dirZ = dz * inv;
+            if (flow is not null && flow.SampleDirection(pos.X, pos.Z, out float sx, out float sz)) { dirX = sx; dirZ = sz; }
+            dirX += sepX * type.SeparationWeight;
+            dirZ += sepZ * type.SeparationWeight;
+            float dl = MathF.Sqrt(dirX * dirX + dirZ * dirZ);
+            if (dl > 1f) { dirX /= dl; dirZ /= dl; }
+            float speed = type.MaxSpeed * SpeedScale[s];
+            float tx = dirX * speed, tz = dirZ * speed;
+            // Approach the desired velocity at Acceleration.
+            float ex = tx - vel.X, ez = tz - vel.Z;
+            float err = MathF.Sqrt(ex * ex + ez * ez);
+            float step = type.Acceleration * dt;
+            if (err <= step) { vel.X = tx; vel.Z = tz; }
+            else { vel.X += ex / err * step; vel.Z += ez / err * step; }
+
+            // Contact constraint: don't drive into touching neighbours; slide along them instead (keeps crowds from
+            // compressing and lets enemies flow around each other).
+            float nl = MathF.Sqrt(nX * nX + nZ * nZ);
+            if (nl > 1e-4f)
+            {
+                nX /= nl;
+                nZ /= nl;
+                float into = vel.X * nX + vel.Z * nZ;
+                if (into < 0f) { vel.X -= into * nX; vel.Z -= into * nZ; }
+            }
+
+            // Overlap correction (positional, capped), then integrate. Both go through the solid-cell collision.
+            float mx = vel.X * dt, mz = vel.Z * dt;
+            if (separate)
+            {
+                float k = type.OverlapPush;
+                float cx = pushX * k, cz = pushZ * k, cl = MathF.Sqrt(cx * cx + cz * cz);
+                if (cl > MaxPushPerTick) { cx *= MaxPushPerTick / cl; cz *= MaxPushPerTick / cl; }
+                mx += cx;
+                mz += cz;
+            }
             if (flow is null)
             {
-                pos.X += vel.X * dt;
-                pos.Z += vel.Z * dt;
+                pos.X += mx;
+                pos.Z += mz;
             }
             else
             {
                 // Hard cell collision, per axis, so enemies slide along walls instead of entering solids.
-                float nx = pos.X + vel.X * dt;
+                float nx = pos.X + mx;
                 if (flow.IsSolidAt(nx, pos.Z)) vel.X = 0f;
                 else pos.X = nx;
-                float nz = pos.Z + vel.Z * dt;
+                float nz = pos.Z + mz;
                 if (flow.IsSolidAt(pos.X, nz)) vel.Z = 0f;
                 else pos.Z = nz;
             }
@@ -317,7 +379,116 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
             AnimPhase[s] += MathF.Sqrt(hspeed2) * dt / (type.StrideLength > 0f ? type.StrideLength : 1.6f);
             StateTimer[s] += dt;
         }
+        LastNeighbourChecks = checks;
         LastTickMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+    }
+
+    /// <summary>
+    /// Scans the enemy's hash cell, then the 8 around it (tick-start positions). Separation steering uses at
+    /// most <see cref="MaxNeighbours"/> within the separation radius (own cell first); contacts (overlap push,
+    /// contact constraint, arrival) are resolved against every neighbour. Separation = Σ (1 − d/R)·away; push = Σ the
+    /// overlap share (½ against movers, all of it against arrived enemies, which don't yield); contact = Σ unit
+    /// normals away from touching neighbours (the velocity component into them is removed).
+    /// </summary>
+    /// <returns>Candidates distance-tested (stats).</returns>
+    private int Neighbours(int s, in EnemyStats type, out float sepX, out float sepZ, out float pushX, out float pushZ,
+        out float contactX, out float contactZ, out bool touchesArrived)
+    {
+        sepX = sepZ = pushX = pushZ = contactX = contactZ = 0f;
+        touchesArrived = false;
+        var p = PrevPosition[s];
+        float R = type.SeparationRadius, R2 = R * R, invR = 1f / R;
+        int cx = _hash.CellX(p.X), cz = _hash.CellZ(p.Z);
+        int used = 0, tested = 0;
+        for (int k = 0; k < 9; k++)
+        {
+            // Own cell first (k = 0), then the ring, so the nearest neighbours are the ones kept under the cap.
+            int ox = k == 0 ? 0 : RingX[k - 1], oz = k == 0 ? 0 : RingZ[k - 1];
+            int x = cx + ox, z = cz + oz;
+            if ((uint)x >= (uint)_hash.CellsX || (uint)z >= (uint)_hash.CellsZ) continue;
+            var items = _hash.CellItems(z * _hash.CellsX + x);
+            for (int n = 0; n < items.Length; n++)
+            {
+                int o = items[n];
+                if (o == s) continue;
+                tested++;
+                var q = PrevPosition[o];
+                float ax = p.X - q.X, az = p.Z - q.Z, d2 = ax * ax + az * az;
+                float contact = type.Radius + _types[TypeId[o]].Radius;
+                bool steer = d2 < R2 && used < MaxNeighbours;
+                float cs = contact + ContactSlack;
+                if (!steer && d2 >= cs * cs) continue; // contacts are always resolved; steering is capped
+                if (steer) used++;
+                float d = MathF.Sqrt(d2);
+                if (d < 1e-4f)
+                {
+                    // Coincident: a stable direction from the pair's IDs.
+                    float ang = ((NetId[s] * 2654435761u) ^ (NetId[o] * 40503u)) * (MathF.Tau / 4294967296f);
+                    ax = MathF.Cos(ang);
+                    az = MathF.Sin(ang);
+                    d = 1e-4f;
+                }
+                else
+                {
+                    ax /= d;
+                    az /= d;
+                }
+                if (steer)
+                {
+                    float w = 1f - d * invR;
+                    sepX += ax * w;
+                    sepZ += az * w;
+                }
+                bool arrived = State[o] == EnemyState.AtGoal;
+                float overlap = contact - d;
+                if (overlap > 0f)
+                {
+                    float share = arrived ? overlap : overlap * 0.5f;
+                    pushX += ax * share;
+                    pushZ += az * share;
+                }
+                if (overlap > -ContactSlack)
+                {
+                    contactX += ax;
+                    contactZ += az;
+                }
+                if (arrived && d <= contact + ContactSlack) touchesArrived = true;
+            }
+        }
+        return tested;
+    }
+
+    private static readonly int[] RingX = { 1, -1, 0, 0, 1, 1, -1, -1 };
+    private static readonly int[] RingZ = { 0, 0, 1, -1, 1, -1, 1, -1 };
+
+    /// <summary>
+    /// Debug metric (F2.4 AC): among pairs of live enemies in contact (d &lt; rᵢ + rⱼ), the fraction overlapping
+    /// by more than 25% of their combined radius (d &lt; 0.75 (rᵢ + rⱼ)). Uses the hash from the last tick;
+    /// O(n · neighbours); call from tests/benches/overlay refresh, not per tick.
+    /// </summary>
+    public float OverlapFraction()
+    {
+        long touching = 0, deep = 0;
+        for (int i = 0; i < Count; i++)
+        {
+            int s = _active[i];
+            var p = Position[s];
+            float rs = _types[TypeId[s]].Radius;
+            int cx = _hash.CellX(p.X), cz = _hash.CellZ(p.Z);
+            for (int z = Math.Max(0, cz - 1); z <= Math.Min(_hash.CellsZ - 1, cz + 1); z++)
+                for (int x = Math.Max(0, cx - 1); x <= Math.Min(_hash.CellsX - 1, cx + 1); x++)
+                    foreach (int o in _hash.CellItems(z * _hash.CellsX + x))
+                    {
+                        if (o <= s || !IsAlive(o)) continue; // each pair once
+                        var q = Position[o];
+                        float c = rs + _types[TypeId[o]].Radius;
+                        float d2 = (p.X - q.X) * (p.X - q.X) + (p.Z - q.Z) * (p.Z - q.Z);
+                        if (d2 >= c * c) continue;
+                        touching++;
+                        if (d2 < 0.5625f * c * c) deep++;
+                    }
+        }
+        return touching == 0 ? 0f : (float)deep / touching;
     }
 
     /// <summary>(Re)builds the hash grid over the current map's bounds when the map changes.</summary>

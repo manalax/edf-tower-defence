@@ -25,6 +25,14 @@ public partial class EnemyDef : DefBase
     /// <summary>Per-individual speed spread, ± fraction.</summary>
     [Export(PropertyHint.Range, "0,0.5,0.01")] public float SpeedVariance { get; set; } = 0.1f;
 
+    [ExportGroup("Crowding")]
+    /// <summary>Neighbours closer than this steer apart, m (≈ 2 × diameter).</summary>
+    [Export] public float SeparationRadius { get; set; } = 3.0f;
+    /// <summary>Separation steering strength relative to the flow direction.</summary>
+    [Export] public float SeparationWeight { get; set; } = 2.0f;
+    /// <summary>Fraction of residual body overlap resolved per tick.</summary>
+    [Export(PropertyHint.Range, "0,1,0.05")] public float OverlapPush { get; set; } = 0.8f;
+
     [ExportGroup("Visual")]
     /// <summary>Rest-pose mesh for the swarm renderer (UV2.x = vertex index for the VAT).</summary>
     [Export] public Mesh? VisualMesh { get; set; }
@@ -50,6 +58,9 @@ public partial class EnemyDef : DefBase
         MaxHp = MaxHp,
         KillPoints = KillPoints,
         StrideLength = StrideLength,
+        SeparationRadius = SeparationRadius,
+        SeparationWeight = SeparationWeight,
+        OverlapPush = OverlapPush,
     };
 
     protected override void ValidateFields(List<string> p)
@@ -62,6 +73,9 @@ public partial class EnemyDef : DefBase
         if (SpeedVariance is < 0f or > 0.5f) p.Add("SpeedVariance must be in 0..0.5.");
         if (KillPoints < 0) p.Add("KillPoints must be >= 0.");
         Positive(p, nameof(StrideLength), StrideLength);
+        Positive(p, nameof(SeparationRadius), SeparationRadius);
+        Positive(p, nameof(SeparationWeight), SeparationWeight);
+        if (OverlapPush is < 0f or > 1f) p.Add("OverlapPush must be in 0..1.");
         if (VatTexture is not null && VatFrames < 1) p.Add("VatFrames must be >= 1 with a VAT texture.");
     }
 }

@@ -89,6 +89,8 @@ public partial class Bootstrap : Node
         Debug.AddProvider("Swarm", "spawned total", () => enemies.TotalSpawned);
         Debug.AddProvider("Swarm", "dropped", () => enemies.Dropped);
         Debug.AddProvider("Swarm", "sim ms", () => enemies.LastTickMs, "0.000");
+        Debug.AddProvider("Swarm", "neighbour checks", () => enemies.LastNeighbourChecks);
+        Debug.AddProvider("Swarm", "deep overlap %", () => enemies.OverlapFraction() * 100f, "0.0");
 
         var playerProjectiles = new PlayerProjectiles(world, Events, targets);
         Services.Register(playerProjectiles);
