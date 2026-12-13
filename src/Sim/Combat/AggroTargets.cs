@@ -1,5 +1,6 @@
 namespace Bulwark.Sim.Combat;
 
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -10,6 +11,9 @@ public enum TargetKind : byte
     Squad = 1,
     Emplacement = 2,
     Fob = 3,
+
+    /// <summary>The FOB's built-in turret (F3.1). No current enemy lists it; it still takes splash.</summary>
+    Turret = 4,
 }
 
 /// <summary>Something enemies can aggro on and melee (mechs now; squads and emplacements later).</summary>
@@ -41,6 +45,39 @@ public interface IAggroTarget
 
     /// <summary>Applies resolved damage from an attack arriving from <paramref name="fromDir"/> (unit, attacker → victim).</summary>
     void ApplyDamage(in DamageResult result, Vector3 hitPoint, Vector3 fromDir, int attackerId);
+
+    /// <summary>
+    /// XZ half extents of an axis-aligned box footprint centred on <see cref="FeetPosition"/>, rounded by
+    /// <see cref="BodyRadius"/> (F3.1: the FOB bunker). Zero = a plain vertical cylinder.
+    /// </summary>
+    Vector2 FootprintHalfExtents => Vector2.Zero;
+}
+
+/// <summary>Footprint maths for aggro targets: cylinders and rounded boxes (F3.1).</summary>
+public static class AggroGeometry
+{
+    /// <summary>The point of the footprint's core (box or centre point) nearest to <paramref name="pos"/> in XZ, at the feet height.</summary>
+    public static Vector3 NearestCorePoint(Vector3 feet, Vector2 half, Vector3 pos) =>
+        new(Math.Clamp(pos.X, feet.X - half.X, feet.X + half.X), feet.Y, Math.Clamp(pos.Z, feet.Z - half.Y, feet.Z + half.Y));
+
+    /// <summary>Horizontal distance from <paramref name="pos"/> to the footprint core (subtract the radius for the surface).</summary>
+    public static float CoreDistance(Vector3 feet, Vector2 half, Vector3 pos)
+    {
+        float dx = MathF.Max(MathF.Abs(pos.X - feet.X) - half.X, 0f);
+        float dz = MathF.Max(MathF.Abs(pos.Z - feet.Z) - half.Y, 0f);
+        return MathF.Sqrt(dx * dx + dz * dz);
+    }
+
+    /// <summary>
+    /// 3D distance from <paramref name="p"/> to a rounded-box (or cylinder) volume of height <paramref name="height"/>:
+    /// 0 inside.
+    /// </summary>
+    public static float DistanceToVolume(Vector3 p, Vector3 feet, Vector2 half, float radius, float height)
+    {
+        float h = MathF.Max(0f, CoreDistance(feet, half, p) - radius);
+        float v = p.Y < feet.Y ? feet.Y - p.Y : p.Y > feet.Y + height ? p.Y - feet.Y - height : 0f;
+        return MathF.Sqrt(h * h + v * v);
+    }
 }
 
 /// <summary>A mech took damage (F2.6): HUD direction arcs/vignette, hit sparks.</summary>

@@ -28,6 +28,11 @@ public sealed class MissionFailWatcher : ISimTickable
 
     public const string AllDownedCause = "All pilots downed";
 
+    public const string FobDestroyedCause = "FOB destroyed";
+
+    /// <summary>The FOB (F3.1): its destruction fails the mission and can't be undone.</summary>
+    public Bulwark.Sim.Td.FobSim? Fob { get; set; }
+
     private readonly MechRegistry _mechs;
     private readonly EventBus? _events;
 
@@ -52,6 +57,11 @@ public sealed class MissionFailWatcher : ISimTickable
     {
         if (State == MissionState.Failed) return;
         SecondsSurvived += dt;
+        if (Fob is { Active: true, Destroyed: true })
+        {
+            Pend(FobDestroyedCause, tick, dt);
+            return;
+        }
         bool any = false, all = true;
         foreach (var mech in _mechs.All)
         {
@@ -63,18 +73,24 @@ public sealed class MissionFailWatcher : ISimTickable
         {
             State = MissionState.Running;
             CountdownLeft = 0f;
+            Cause = "";
             return;
         }
-        if (State == MissionState.Running)
+        Pend(AllDownedCause, tick, dt);
+    }
+
+    private void Pend(string cause, long tick, float dt)
+    {
+        if (State == MissionState.Running || Cause != cause)
         {
+            if (State == MissionState.Running) CountdownLeft = FailDelay;
             State = MissionState.FailPending;
-            CountdownLeft = FailDelay;
+            Cause = cause;
         }
         CountdownLeft -= dt;
         if (CountdownLeft > 0f) return;
         CountdownLeft = 0f;
         State = MissionState.Failed;
-        Cause = AllDownedCause;
         _events?.Publish(new MissionFailed(Cause, tick, SecondsSurvived));
     }
 

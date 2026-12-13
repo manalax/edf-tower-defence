@@ -42,6 +42,9 @@ func _ready() -> void:
 		combat.connect("MechHit", _on_mech_hit)
 		combat.connect("GlobImpact", _on_glob_impact)
 		combat.connect("MechDowned", _on_mech_downed)
+		combat.connect("FobHit", _on_fob_hit)
+		combat.connect("FobDestroyed", _on_fob_destroyed)
+		combat.connect("FobTurretDestroyed", _on_turret_destroyed)
 	for i in POOL_SIZE:
 		_emitters.append(_make_emitter())
 	_light_timers.resize(LIGHT_POOL_SIZE)
@@ -185,6 +188,38 @@ func _on_mech_downed(position: Vector3) -> void:
 		var a := TAU * i / 5.0
 		_on_mech_hit(position + Vector3(cos(a) * 1.2, 1.0 + i * 0.4, sin(a) * 1.2), Vector3(-cos(a), -0.5, -sin(a)), 0.0)
 	mech_hits -= 5
+
+
+var fob_hits := 0
+var fob_explosions := 0
+var _fob_spark_ms := 0
+
+
+## FOB wall hit (F3.1): sparks, throttled so a biting crowd doesn't eat the whole pool.
+func _on_fob_hit(position: Vector3, direction: Vector3, amount: float) -> void:
+	fob_hits += 1
+	var now := Time.get_ticks_msec()
+	if now - _fob_spark_ms < 60:
+		return
+	_fob_spark_ms = now
+	_on_mech_hit(position, direction, amount)
+	mech_hits -= 1
+
+
+## FOB destroyed (F3.1): a ring of big bursts over the bunker.
+func _on_fob_destroyed(position: Vector3) -> void:
+	fob_explosions += 1
+	for i in 10:
+		var a := TAU * i / 10.0
+		_on_mech_hit(position + Vector3(cos(a) * 8.0, 2.0 + (i % 3) * 3.0, sin(a) * 6.0), Vector3(-cos(a), -1.0, -sin(a)), 0.0)
+	mech_hits -= 10
+
+
+func _on_turret_destroyed(position: Vector3) -> void:
+	for i in 4:
+		var a := TAU * i / 4.0
+		_on_mech_hit(position + Vector3(cos(a), 1.0, sin(a)), Vector3(-cos(a), -1.0, -sin(a)), 0.0)
+	mech_hits -= 4
 
 
 ## Bursts currently playing (tests/debug).

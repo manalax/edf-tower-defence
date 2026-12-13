@@ -69,30 +69,31 @@ public class SwarmSandboxTest
     }
 
     [TestCase]
-    public async Task EnemiesStopAndCrowdAtTheFob()
+    public async Task EnemiesAttackTheFob()
     {
         var runner = ISceneRunner.Load(SandboxScene, autoFree: true);
         var (root, _) = Find(runner);
         root.GetNode("LocalMechInput").Free();
-        root.GetNode("Mech").Free(); // FOB arrival only: no aggro target nearby (F2.6)
+        root.GetNode("Mech").Free(); // the FOB is the only target nearby
         await PhysicsFrames(root, 5);
+        Bootstrap.ResetMissionState();
         var enemies = Bootstrap.Services.Get<EnemySim>();
-        var world = Bootstrap.Services.Get<SimWorld>();
-        var goal = world.Goal!.Value;
+        var fob = Bootstrap.Services.Get<Bulwark.Sim.Td.FobSim>();
+        var goal = fob.Position;
         enemies.SpawnBurst(enemies.Types.TypeIdOf("enemy.skitter"), goal + new Vector3(0, 0, -30), 50, 6f);
-        await PhysicsFrames(root, 4 * 60);
-        // Arrival is a stop-gap until F3.1: arrived enemies sit within GoalRadius + the contact margin; late ones
-        // may press at the crowd's edge (GDD §17).
-        AssertThat(enemies.AtGoalCount).IsGreaterEqual(35);
+        await PhysicsFrames(root, 5 * 60);
+        // F3.1 replaced the crowd-at-the-ring stop-gap: enemies go for the bunker walls and bite them.
+        AssertThat(enemies.AtGoalCount).IsEqual(0);
+        AssertThat(enemies.AttackingCount).IsGreater(10);
+        AssertThat(fob.Hp).IsLess(fob.Stats.MaxHp);
         for (int k = 0; k < enemies.Count; k++)
         {
             int s = enemies.ActiveSlot(k);
-            var p = enemies.Position[s];
-            float d = new Vector2(p.X - goal.X, p.Z - goal.Z).Length();
-            if (enemies.State[s] == EnemyState.AtGoal) AssertThat(d).IsLessEqual(world.GoalRadius + EnemySim.ContactArrivalMargin + 0.01f);
-            else AssertThat(d).IsLessEqual(world.GoalRadius + EnemySim.ContactArrivalMargin + 6f);
+            float d = Bulwark.Sim.Combat.AggroGeometry.CoreDistance(goal, fob.Stats.HalfExtents, enemies.Position[s]);
+            AssertThat(d).IsGreater(0.5f); // never inside the bunker
         }
         enemies.Clear();
+        Bootstrap.ResetMissionState();
     }
 
     [TestCase]

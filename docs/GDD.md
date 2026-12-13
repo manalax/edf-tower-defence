@@ -187,6 +187,8 @@ A squad belongs to the player who bought it, and only its owner can order it. Th
 - Each defence map has one FOB with **FOB HP**. The mission is lost when FOB HP reaches 0.
 - Enemies that reach the FOB damage it, either through melee/ranged attacks or by **detonating** (certain types).
 - The FOB has a small built-in defence (one light turret) so it is never completely undefended. It cannot be upgraded or sold.
+- Numbers *(tune, `data/emplacements/fob_default.tres`)*: FOB HP 20,000, no armour. Enemies attack it like any other target: melee types bite the bunker walls, ranged types shell it from their firing range. Destroying it triggers a big explosion, a 3 s beat, then defeat ("FOB destroyed").
+- The turret: a light autocannon on the FOB's tower, 360°, range 45 m, 4 shots/s of 45 kinetic. It shoots the in-range enemy closest to the FOB that it can see; enemies hugging the bunker walls are in its dead zone. It has 3,000 HP and its own target kind (Turret), which no current enemy lists, but splash and stray hits still damage it. Once destroyed it stays wrecked for the rest of the mission.
 
 ### 6.2 Build zones & placement
 - Maps define **build zones** (areas in the level). Emplacements can be placed **anywhere inside a build zone**, snapped to the build grid (**2 m**, matching the flow-field cell size, §9).
@@ -378,7 +380,7 @@ Granted by completing particular bonus objectives (§10.2). Secret items are sho
 - **Top-left:** AP bar, energy bar (with redline), knockdown/stability meter (gauge with a tick at the smallest hit that counts; `STABLE` while immune). Centre-low: `KNOCKED DOWN`, then `GET UP: SPACE` once an early get-up is allowed.
 - **Bottom-right:** weapon slots (ammo/magazine/reload, energy cost).
 - **Top-right:** minimap with radar range. Shows enemies, allies, pings, FOB.
-- **Top-centre:** wave counter, timer, team points, FOB HP.
+- **Top-centre:** wave counter, timer, team points, FOB HP (bar under the kill counter, amber below 50%, red below 25%, with a turret status icon). While the FOB takes damage: a flashing `FOB UNDER ATTACK` warning and an amber arc pointing toward it.
 - Ally markers: player names with AP bars. Downed allies get a revive marker.
 - Damage direction indicators (red arcs around the crosshair toward recent attackers, 1 s fade) and a red screen-edge vignette scaled by recent damage. An incoming-projectile warning when a large projectile is about to hit.
 
@@ -456,6 +458,8 @@ Agreed with the owner during the design interview (2026-12-10):
 - Knockback & knockdown (F2.8): only heavy hits knock down (per-hit minimum 25% of Stability, so globs/bites never add up); Jolt rigid-body tumble; knockdown immunity while down and 1.5 s after standing; no knockback below the threshold; missile splash hits mechs including your own (25% damage, full impulse), bullets pass through; while down only the camera works, auto get-up 1.5 s after resting (4 s cap), early get-up after 0.8 s at rest for 250 energy; HUD stability meter + KNOCKED DOWN warning. Spitter glob impulse retuned 2 → 1.5. Agreed 2026-12-13.
 
 - Downed (F2.9): Downed mechs collapse via the knockdown tumble body and stay down, dark with the visor off; enemies ignore them and hits stop landing. The fail rule is written for co-op already (every player Downed at once); a 3 s beat before the fail, which a revive (debug repair for now) cancels; then the world freezes and the fail screen offers a restart (Enter / A). Debug keys F10 (self-down) and F11 (full repair, cancels the fail only during the beat). Agreed 2026-12-13.
+
+- FOB (F3.1): enemies attack the FOB as an aggro target (melee on the walls, ranged from range), replacing the crowd-at-the-ring stop-gap; FOB HP 20,000, 0 armour; the built-in turret is a light autocannon with 3,000 HP and its own Turret target kind that no current enemy lists (splash and stray hits still count), dead until mission end once destroyed; FOB destroyed → explosion, 3 s beat, fail screen "FOB destroyed"; HUD FOB bar + turret icon + FOB UNDER ATTACK alert and direction arc. Agreed 2026-12-13.
 
 ## 18. Open Questions
 Add questions here instead of deciding them silently. Remove them once the owner answers (and add the answer to §17).

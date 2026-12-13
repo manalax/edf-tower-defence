@@ -53,6 +53,7 @@ public partial class EnemyProjectileBench : Node, ISimTickable
 
     public override void _Ready()
     {
+        Bootstrap.FreezeOnFail = false; // benches are not missions: a fallen FOB / downed stand-in must not pause the tree
         foreach (var arg in OS.GetCmdlineUserArgs())
             if (arg.StartsWith("--target=") && int.TryParse(arg["--target=".Length..], out int t)) Target = t;
         _globs = Bootstrap.Services.Get<EnemyProjectiles>();

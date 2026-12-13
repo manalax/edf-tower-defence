@@ -80,7 +80,9 @@ Strategy: **single-player vertical slice first**, built on the host-authoritativ
   - 2026-12-13: `src/Sim/Mission/MissionFailWatcher.cs` (all-players rule, `MissionFailed`), Downed state in `MechController` (`IDownable`, `PlayerDowned`/`PlayerRevived`), `DebugMechCommand` (902, F10/F11), `scripts/ui/fail_screen.gd` + `scenes/ui/fail_screen.tscn`, `Bootstrap.RestartMission`. Tests: `MissionFailWatcherTest`, `DownedTest`.
 
 ## M3 — Tower Defence Core (single player)
-- [ ] **F3.1 FOB.** FOB HP, damage from enemies reaching it, built-in light turret, defeat condition.
+- [x] **F3.1 FOB.** FOB HP, damage from enemies reaching it, built-in light turret, defeat condition.
+  - AC: Skitters reaching the FOB bite it and Spitters shell it from range (FOB HP drops); the turret kills stragglers on its own; at 0 HP the mission fails with "FOB destroyed"; the HUD shows FOB HP and the under-attack alert; current enemies never target the turret but splash hurts it; benchmarks within budget.
+  - 2026-12-13: `src/Sim/Td/FobSim.cs` (FOB + turret targets, turret AI), `FobDef` / `data/emplacements/fob_default.tres`, box footprints (`IAggroTarget.FootprintHalfExtents`, `AggroGeometry`) in `EnemySim`/`EnemyProjectiles`, `TargetKind.Turret`, `MissionFailWatcher.Fob`, `FobView`, HUD FOB bar/alert/arc. Tests: `FobSimTest`, `FobSandboxTest`, `SwarmSandboxTest.EnemiesAttackTheFob`. Benches: enemy_sim 1.71 ms, combat enemy 1.70 / projectile 0.59 / corpse 0.40 ms, 10k globs 1.26 ms (benches now set `Bootstrap.FreezeOnFail = false`).
 - [ ] **F3.2 Team points.** Shared pool, points per kill (from `EnemyDef`), starting points, `EconomyRules` resource.
 - [ ] **F3.3 Build grid & placement validation.** Build zones, 2 m grid shared with the flow field, footprints, slope check, occupancy, ghost preview (valid/invalid colour). All via `BuildRequest` commands.
   - AC: unit tests for placement legality.

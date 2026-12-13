@@ -13,6 +13,7 @@ using Bulwark.Net.Commands;
 using Bulwark.Sim.Projectiles;
 using Bulwark.Sim.Swarm;
 using Bulwark.Sim.Targets;
+using Bulwark.Sim.Td;
 using Bulwark.Sim.World;
 using Godot;
 
@@ -152,8 +153,22 @@ public partial class Bootstrap : Node
         Debug.AddProvider("Projectiles", "impacts total", () => playerProjectiles.System.TotalImpacts);
         Debug.AddProvider("Projectiles", "sim ms", () => playerProjectiles.System.LastTickMs, "0.000");
 
-        // Downed & mission fail (F2.9): all players Downed → after a 3 s beat the mission fails and the world freezes.
-        var mission = new MissionFailWatcher(mechs, Events);
+        // FOB (F3.1): HP, built-in turret; enemies attack it as an aggro target.
+        var fobStats = catalog.TryGet<FobDef>("fob.default", out var fobDef) ? fobDef.ToStats() : FobStats.Default;
+        var fob = new FobSim(world, Events, fobStats)
+        {
+            Targets = aggro, Enemies = enemies, Pool = playerProjectiles.Pool, Rules = catalog.CombatRules,
+        };
+        Services.Register(fob);
+        Clock.Register(fob, FobSim.TickOrder);
+        Debug.AddProvider("FOB", "hp", () => fob.Hp, "0");
+        Debug.AddProvider("FOB", "turret hp", () => fob.TurretHp, "0");
+        Debug.AddProvider("FOB", "turret shots", () => fob.TurretShots);
+        Debug.AddProvider("FOB", "turret kills", () => kills.KillsBy(FobSim.OwnerId));
+
+        // Downed & mission fail (F2.9): all players Downed (or the FOB destroyed, F3.1) → after a 3 s beat the
+        // mission fails and the world freezes.
+        var mission = new MissionFailWatcher(mechs, Events) { Fob = fob };
         Services.Register(mission);
         Clock.Register(mission, MissionFailWatcher.TickOrder);
         Events.Subscribe<MissionFailed>(OnMissionFailed);
@@ -197,7 +212,24 @@ public partial class Bootstrap : Node
         if (Services.TryGet(out EnemyProjectiles? ep)) ep.Clear();
         if (Services.TryGet(out KillStats? k)) k.Reset();
         if (Services.TryGet(out MissionFailWatcher? m)) m.Reset();
+        if (Services.TryGet(out FobSim? f)) f.Reset();
     }
+
+    // FOB state for the GDScript HUD (F3.1).
+
+    public float GetFobHp() => Services.TryGet(out FobSim? f) && f.Active ? f.Hp : 0f;
+
+    public float GetFobMaxHp() => Services.TryGet(out FobSim? f) && f.Active ? f.Stats.MaxHp : 0f;
+
+    public float GetFobTurretHp() => Services.TryGet(out FobSim? f) && f.Active ? f.TurretHp : 0f;
+
+    public float GetFobTurretMaxHp() => Services.TryGet(out FobSim? f) ? f.Stats.TurretHp : 0f;
+
+    public Vector3 GetFobPosition() => Services.TryGet(out FobSim? f) ? f.Position : Vector3.Zero;
+
+    /// <summary>Sim milliseconds since the FOB last took damage (−1 = never / no FOB).</summary>
+    public double GetMsSinceFobDamaged() =>
+        Services.TryGet(out FobSim? f) && f.Active && !double.IsInfinity(f.SecondsSinceDamaged) ? f.SecondsSinceDamaged * 1000.0 : -1.0;
 
     /// <summary>0 = running, 1 = fail pending (all Downed), 2 = failed.</summary>
     public int GetMissionState() => Services.TryGet(out MissionFailWatcher? m) ? (int)m.State : 0;

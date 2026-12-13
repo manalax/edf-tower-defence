@@ -49,6 +49,16 @@ func _draw() -> void:
 		var col := Color(HudStyle.RED.r, HudStyle.RED.g, HudStyle.RED.b, 0.9 * fade)
 		draw_arc(center, ARC_RADIUS, screen_angle - ARC_SPAN * 0.5, screen_angle + ARC_SPAN * 0.5, 12, col, 5.0)
 		state.damage_arcs += 1
+	# FOB under attack (F3.1): an amber arc pointing toward the FOB.
+	var fob_ms: float = _bootstrap.GetMsSinceFobDamaged()
+	state["fob_arc"] = false
+	if fob_ms >= 0.0 and fob_ms < 1500.0 and cam:
+		var to_fob: Vector3 = _bootstrap.GetFobPosition() - cam.global_position
+		var fob_angle := atan2(-to_fob.x, -to_fob.z)
+		var screen := -(fob_angle - cam_yaw) - PI * 0.5
+		var a := 0.9 * clampf(1.0 - fob_ms / 1500.0, 0.2, 1.0)
+		draw_arc(center, ARC_RADIUS + 22.0, screen - ARC_SPAN * 0.7, screen + ARC_SPAN * 0.7, 14, Color(HudStyle.AMBER, a), 7.0)
+		state["fob_arc"] = true
 	var ap_frac := 1.0
 	if mech.GetMaxAP() > 0.0:
 		ap_frac = mech.GetAP() / mech.GetMaxAP()

@@ -26,6 +26,7 @@ public partial class FlowFieldBench : Node
 
     public override void _Ready()
     {
+        Bootstrap.FreezeOnFail = false; // benches are not missions: a fallen FOB / downed stand-in must not pause the tree
         foreach (var arg in OS.GetCmdlineUserArgs())
             if (arg.StartsWith("--runs=") && int.TryParse(arg["--runs=".Length..], out int r)) Runs = r;
         _flow = Bootstrap.Services.Get<FlowFieldService>();

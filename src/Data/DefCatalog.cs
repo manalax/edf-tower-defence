@@ -21,6 +21,7 @@ public sealed class DefCatalog
         "res://data/weapons",
         "res://data/rules",
         "res://data/enemies",
+        "res://data/emplacements",
     };
 
     private readonly Dictionary<string, DefBase> _byId = new();

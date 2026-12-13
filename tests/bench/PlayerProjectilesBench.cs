@@ -42,6 +42,7 @@ public partial class PlayerProjectilesBench : Node, ISimTickable
 
     public override void _Ready()
     {
+        Bootstrap.FreezeOnFail = false; // benches are not missions: a fallen FOB / downed stand-in must not pause the tree
         _projectiles = Bootstrap.Services.Get<PlayerProjectiles>();
         _world = Bootstrap.Services.Get<SimWorld>();
         _renderer = GetNode<ProjectileRenderer>("../ProjectileRenderer");

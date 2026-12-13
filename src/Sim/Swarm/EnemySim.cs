@@ -394,7 +394,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
                 if (TargetId[s] != 0)
                 {
                     target = TargetIndexOf(TargetId[s]);
-                    if (target < 0 || HorizontalDistance(pos, _tFeet[target]) > type.AggroRadius * type.LeashFactor)
+                    if (target < 0 || Bulwark.Sim.Combat.AggroGeometry.CoreDistance(_tFeet[target], _tHalf[target], pos) > type.AggroRadius * type.LeashFactor)
                     {
                         target = -1;
                         Disengage(s);
@@ -444,7 +444,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
             if (target >= 0)
             {
                 // Engaging / attacking: straight at the target (plus separation), bite when in reach.
-                var tf = _tFeet[target];
+                var tf = Bulwark.Sim.Combat.AggroGeometry.NearestCorePoint(_tFeet[target], _tHalf[target], pos);
                 float tx0 = tf.X - pos.X, tz0 = tf.Z - pos.Z;
                 float td = MathF.Sqrt(tx0 * tx0 + tz0 * tz0);
                 bool ranged = type.AttackKind == AttackKind.Ranged;
@@ -478,7 +478,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
             var g = goal!.Value;
             float dx = g.X - pos.X, dz = g.Z - pos.Z;
             float d2 = dx * dx + dz * dz;
-            if (d2 <= goalR2 || (touchesArrived && d2 <= contactR2))
+            if (!_hasFob && (d2 <= goalR2 || (touchesArrived && d2 <= contactR2)))
             {
                 State[s] = EnemyState.AtGoal;
                 Velocity[s] = Vector3.Zero;
@@ -588,7 +588,11 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     private Vector3[] _tVel = new Vector3[8];
     private int[] _tId = new int[8];
     private Bulwark.Sim.Combat.TargetKind[] _tKind = new Bulwark.Sim.Combat.TargetKind[8];
+    private Vector2[] _tHalf = new Vector2[8];
     private int _tCount;
+
+    /// <summary>A live FOB target exists this tick (F3.1): enemies attack it instead of stopping at the goal ring.</summary>
+    private bool _hasFob;
 
     private void SnapshotTargets(Bulwark.Sim.Combat.AggroTargets? targets)
     {
@@ -605,7 +609,9 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
             Array.Resize(ref _tVel, cap);
             Array.Resize(ref _tId, cap);
             Array.Resize(ref _tKind, cap);
+            Array.Resize(ref _tHalf, cap);
         }
+        _hasFob = false;
         for (int i = 0; i < n; i++)
         {
             var t = targets[i];
@@ -618,6 +624,8 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
             _tVel[k] = t.Velocity;
             _tId[k] = t.TargetId;
             _tKind[k] = t.Kind;
+            _tHalf[k] = t.FootprintHalfExtents;
+            _hasFob |= t.Kind == Bulwark.Sim.Combat.TargetKind.Fob;
         }
     }
 
@@ -642,7 +650,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         return MathF.Sqrt(dx * dx + dz * dz);
     }
 
-    /// <summary>Nearest live target of the first priority kind that has one within aggro range (Fob ends the search).</summary>
+    /// <summary>Nearest live target of the first priority kind that has one within aggro range (distance to its footprint).</summary>
     private int PickTarget(Vector3 pos, in EnemyStats type)
     {
         var priority = type.TargetPriority;
@@ -650,14 +658,13 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         float r2 = type.AggroRadius * type.AggroRadius;
         foreach (var kind in priority)
         {
-            if (kind == Bulwark.Sim.Combat.TargetKind.Fob) return -1;
             int best = -1;
             float bestD2 = r2;
             for (int i = 0; i < _tCount; i++)
             {
                 if (_tKind[i] != kind) continue;
-                var f = _tFeet[i];
-                float dx = f.X - pos.X, dz = f.Z - pos.Z, d2 = dx * dx + dz * dz;
+                float d = Bulwark.Sim.Combat.AggroGeometry.CoreDistance(_tFeet[i], _tHalf[i], pos);
+                float d2 = d * d;
                 if (d2 <= bestD2) { bestD2 = d2; best = i; }
             }
             if (best >= 0) return best;
@@ -711,7 +718,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
             float inv = td > 1e-4f ? 1f / td : 0f;
             var fwd = new Vector3(tx * inv, 0f, tz * inv);
             var muzzle = pos + fwd * (type.Radius * 0.9f) + new Vector3(0f, 0.45f, 0f);
-            var aimBase = _tFeet[target] + new Vector3(0f, AimHeight, 0f);
+            var aimBase = Bulwark.Sim.Combat.AggroGeometry.NearestCorePoint(_tFeet[target], _tHalf[target], pos) + new Vector3(0f, AimHeight, 0f);
             var tv = _tVel[target];
             tv.Y = 0f;
             var aim = aimBase;
@@ -757,7 +764,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     {
         for (int i = 0; i < _tCount; i++)
         {
-            var f = _tFeet[i];
+            var f = Bulwark.Sim.Combat.AggroGeometry.NearestCorePoint(_tFeet[i], _tHalf[i], pos);
             float contact = type.Radius + _tRadius[i];
             float dx = pos.X - f.X, dz = pos.Z - f.Z, d2 = dx * dx + dz * dz;
             float cs = contact + ContactSlack;
@@ -776,7 +783,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     {
         for (int i = 0; i < _tCount; i++)
         {
-            var f = _tFeet[i];
+            var f = Bulwark.Sim.Combat.AggroGeometry.NearestCorePoint(_tFeet[i], _tHalf[i], pos);
             float contact = type.Radius + _tRadius[i];
             float dx = pos.X - f.X, dz = pos.Z - f.Z, d2 = dx * dx + dz * dz;
             if (d2 >= contact * contact) continue;

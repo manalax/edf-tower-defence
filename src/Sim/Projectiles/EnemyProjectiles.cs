@@ -97,6 +97,13 @@ public sealed class EnemyProjectiles : ISimTickable, IEnemyProjectileSpawner
     private Vector3[] _tFeet = new Vector3[8];
     private float[] _tRadius = new float[8];
     private float[] _tHeight = new float[8];
+    private Vector2[] _tHalf = new Vector2[8];
+
+    /// <summary>
+    /// Extra hit radius for box-footprint targets (the FOB, F3.1): its walls are also static props whose solid cells
+    /// reach ~1.8 m out, so the target must be hit first for the FOB to take the damage.
+    /// </summary>
+    public const float FootprintHitMargin = 1f;
     private int _tCount;
 
     public EnemyProjectiles(SimWorld world, EventBus? events, int capacity = DefaultCapacity)
@@ -129,6 +136,9 @@ public sealed class EnemyProjectiles : ISimTickable, IEnemyProjectileSpawner
     public long TotalLaunched { get; private set; }
 
     public long TotalImpacts { get; private set; }
+
+    /// <summary>Glob hits on structures (the FOB, F3.1).</summary>
+    public long StructureHits { get; private set; }
 
     public long MechHits { get; private set; }
 
@@ -325,10 +335,21 @@ public sealed class EnemyProjectiles : ISimTickable, IEnemyProjectileSpawner
             if (bestT > 1f && flow.BlocksProjectileAt(to.X, to.Y, to.Z)) { bestT = 1f; surface = EnemyImpactSurface.Static; normal = -vel.Normalized(); }
         }
 
-        // Mechs: vertical cylinders (cheap reach check first).
+        // Mechs: vertical cylinders (cheap reach check first). Box footprints (the FOB): rounded boxes.
         for (int k = 0; k < _tCount; k++)
         {
             var f = _tFeet[k];
+            if (_tHalf[k] != Vector2.Zero)
+            {
+                if (SegmentRoundedBox(from, to, f, _tHalf[k], _tRadius[k] + FootprintHitMargin, _tHeight[k], out float bt) && bt < bestT)
+                {
+                    bestT = bt;
+                    hitTarget = k;
+                    surface = EnemyImpactSurface.Static;
+                    normal = -vel.Normalized();
+                }
+                continue;
+            }
             float reach = _tRadius[k] + segH;
             float rx = to.X - f.X, rz = to.Z - f.Z;
             if (rx * rx + rz * rz > reach * reach) continue;
@@ -380,7 +401,8 @@ public sealed class EnemyProjectiles : ISimTickable, IEnemyProjectileSpawner
         if (hitTarget >= 0)
         {
             ApplyToTarget(hitTarget, Damage[s], DamageType[s], Impulse[s], point, horizontal);
-            MechHits++;
+            if (_tRef[hitTarget].CombatKind == CombatantKind.Player) MechHits++;
+            else StructureHits++;
         }
         if (hitCorpse >= 0 && Corpses is { } c)
             c.ApplyDamage(hitCorpse, Damage[s], Impulse[s], dir);
@@ -391,7 +413,9 @@ public sealed class EnemyProjectiles : ISimTickable, IEnemyProjectileSpawner
             for (int k = 0; k < _tCount; k++)
             {
                 if (k == hitTarget) continue;
-                float d = DistanceToCylinder(point, _tFeet[k], _tRadius[k], _tHeight[k]);
+                float d = _tHalf[k] != Vector2.Zero
+                    ? Bulwark.Sim.Combat.AggroGeometry.DistanceToVolume(point, _tFeet[k], _tHalf[k], _tRadius[k] + FootprintHitMargin, _tHeight[k])
+                    : DistanceToCylinder(point, _tFeet[k], _tRadius[k], _tHeight[k]);
                 float f = DamageResolver.SplashFraction(d, splash, Rules);
                 if (f <= 0f) continue;
                 var away = _tFeet[k] - point;
@@ -460,6 +484,7 @@ public sealed class EnemyProjectiles : ISimTickable, IEnemyProjectileSpawner
             Array.Resize(ref _tFeet, cap);
             Array.Resize(ref _tRadius, cap);
             Array.Resize(ref _tHeight, cap);
+            Array.Resize(ref _tHalf, cap);
         }
         for (int i = 0; i < n; i++)
         {
@@ -470,7 +495,25 @@ public sealed class EnemyProjectiles : ISimTickable, IEnemyProjectileSpawner
             _tFeet[k] = t.FeetPosition;
             _tRadius[k] = t.BodyRadius;
             _tHeight[k] = t.BodyHeight;
+            _tHalf[k] = t.FootprintHalfExtents;
         }
+    }
+
+    /// <summary>First t ∈ [0, 1] where the segment enters a rounded-box volume (bisection; segments are short).</summary>
+    public static bool SegmentRoundedBox(Vector3 from, Vector3 to, Vector3 feet, Vector2 half, float radius, float height, out float t)
+    {
+        t = 0f;
+        if (Bulwark.Sim.Combat.AggroGeometry.DistanceToVolume(from, feet, half, radius, height) <= 0f) return true;
+        if (Bulwark.Sim.Combat.AggroGeometry.DistanceToVolume(to, feet, half, radius, height) > 0f) return false;
+        float lo = 0f, hi = 1f;
+        for (int i = 0; i < 8; i++)
+        {
+            float mid = (lo + hi) * 0.5f;
+            if (Bulwark.Sim.Combat.AggroGeometry.DistanceToVolume(from + (to - from) * mid, feet, half, radius, height) <= 0f) hi = mid;
+            else lo = mid;
+        }
+        t = hi;
+        return true;
     }
 
     /// <summary>First t ∈ [0, 1] where the segment enters a vertical cylinder (feet, radius, height).</summary>

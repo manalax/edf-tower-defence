@@ -24,6 +24,15 @@ public partial class CombatEventRelay : Node
     /// <summary>A mech went Downed (F2.9): spark/smoke burst.</summary>
     [Signal] public delegate void MechDownedEventHandler(Vector3 position);
 
+    /// <summary>The FOB took a hit (F3.1): sparks on its wall.</summary>
+    [Signal] public delegate void FobHitEventHandler(Vector3 position, Vector3 direction, float amount);
+
+    /// <summary>The FOB fell (F3.1): big explosion.</summary>
+    [Signal] public delegate void FobDestroyedEventHandler(Vector3 position);
+
+    /// <summary>The FOB's turret was destroyed (F3.1).</summary>
+    [Signal] public delegate void FobTurretDestroyedEventHandler(Vector3 position);
+
     private EventBus? _events;
 
     public int GibsRelayed { get; private set; }
@@ -36,6 +45,9 @@ public partial class CombatEventRelay : Node
         _events.Subscribe<Bulwark.Sim.Combat.MechDamaged>(OnMechDamaged);
         _events.Subscribe<Bulwark.Sim.Projectiles.EnemyProjectileImpact>(OnGlob);
         _events.Subscribe<Bulwark.Sim.Combat.PlayerDowned>(OnDowned);
+        _events.Subscribe<Bulwark.Sim.Td.FobDamaged>(OnFobHit);
+        _events.Subscribe<Bulwark.Sim.Td.FobDestroyed>(OnFobDestroyed);
+        _events.Subscribe<Bulwark.Sim.Td.FobTurretDestroyed>(OnTurretDestroyed);
     }
 
     public override void _ExitTree()
@@ -45,7 +57,16 @@ public partial class CombatEventRelay : Node
         _events?.Unsubscribe<Bulwark.Sim.Combat.MechDamaged>(OnMechDamaged);
         _events?.Unsubscribe<Bulwark.Sim.Projectiles.EnemyProjectileImpact>(OnGlob);
         _events?.Unsubscribe<Bulwark.Sim.Combat.PlayerDowned>(OnDowned);
+        _events?.Unsubscribe<Bulwark.Sim.Td.FobDamaged>(OnFobHit);
+        _events?.Unsubscribe<Bulwark.Sim.Td.FobDestroyed>(OnFobDestroyed);
+        _events?.Unsubscribe<Bulwark.Sim.Td.FobTurretDestroyed>(OnTurretDestroyed);
     }
+
+    private void OnFobHit(in Bulwark.Sim.Td.FobDamaged e) => EmitSignal(SignalName.FobHit, e.HitPoint, e.FromDirection, e.Amount);
+
+    private void OnFobDestroyed(in Bulwark.Sim.Td.FobDestroyed e) => EmitSignal(SignalName.FobDestroyed, e.Position);
+
+    private void OnTurretDestroyed(in Bulwark.Sim.Td.FobTurretDestroyed e) => EmitSignal(SignalName.FobTurretDestroyed, e.Position);
 
     private void OnDowned(in Bulwark.Sim.Combat.PlayerDowned e) => EmitSignal(SignalName.MechDowned, e.Position);
 

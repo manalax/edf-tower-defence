@@ -31,6 +31,11 @@ func current_warnings() -> PackedStringArray:
 		list.append("KNOCKED DOWN")
 		if mech.CanGetUpEarly():
 			list.append("GET UP: SPACE")
+	var bs := get_node_or_null(^"/root/Bootstrap")
+	if bs != null:
+		var ms: float = bs.GetMsSinceFobDamaged()
+		if ms >= 0.0 and ms < 1500.0:
+			list.append("FOB UNDER ATTACK")
 	if mech.IsRedlined():
 		list.append("REDLINE")
 	var reloading := PackedStringArray()
@@ -50,7 +55,7 @@ func _draw() -> void:
 	var vp := get_viewport_rect().size
 	var y := vp.y * 0.68
 	for w in list:
-		var color := HudStyle.RED if w in ["REDLINE", "NO LAUNCH", "KNOCKED DOWN", "DOWNED"] else HudStyle.AMBER
+		var color := HudStyle.RED if w in ["REDLINE", "NO LAUNCH", "KNOCKED DOWN", "DOWNED", "FOB UNDER ATTACK"] else HudStyle.AMBER
 		if w == "GET UP: SPACE":
 			color = HudStyle.CYAN
 		HudStyle.draw_text(self, Vector2(0, y), w, HudStyle.FONT_MED, color, HORIZONTAL_ALIGNMENT_CENTER, vp.x)

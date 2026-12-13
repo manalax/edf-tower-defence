@@ -55,6 +55,7 @@ public partial class EnemySimBench : Node, ISimTickable
 
     public override void _Ready()
     {
+        Bootstrap.FreezeOnFail = false; // benches are not missions: a fallen FOB / downed stand-in must not pause the tree
         bool separation = true;
         foreach (var arg in OS.GetCmdlineUserArgs())
         {

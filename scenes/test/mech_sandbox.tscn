@@ -18,6 +18,8 @@
 
 [ext_resource type="PackedScene" path="res://scenes/ui/fail_screen.tscn" id="16_fail"]
 
+[ext_resource type="Script" path="res://src/Presentation/FobView.cs" id="17_fobview"]
+
 [node name="MechSandbox" type="Node3D"]
 
 [node name="Greybox" parent="." instance=ExtResource("1_greybox")]
@@ -69,3 +71,6 @@ relay_path = NodePath("../CombatEventRelay")
 script = ExtResource("15_globs")
 
 [node name="FailScreen" parent="." instance=ExtResource("16_fail")]
+
+[node name="FobView" type="Node3D" parent="."]
+script = ExtResource("17_fobview")

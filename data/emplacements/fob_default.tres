@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="FobDef" format=3]
+
+[ext_resource type="Script" path="res://src/Data/FobDef.cs" id="1_fob"]
+
+[resource]
+script = ExtResource("1_fob")
+Id = "fob.default"
+DisplayName = "Forward Operating Base"
+MaxHp = 20000.0
+KineticArmour = 0.0
+EnergyArmour = 0.0
+HalfExtents = Vector2(9, 7)
+Height = 6.0
+TurretOffset = Vector3(0, 16, 0)
+TurretHp = 3000.0
+TurretRange = 45.0
+TurretFireInterval = 0.25
+TurretDamage = 45.0
+TurretProjectileSpeed = 300.0
+TurretSpreadDegrees = 1.0
+TurretImpulse = 1.5
+TurretRetargetInterval = 0.2
+TurretTurnRateDegrees = 240.0
+TurretRadius = 1.2
+TurretHeight = 2.0
