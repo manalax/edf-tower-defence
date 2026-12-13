@@ -30,12 +30,14 @@ public class AggroTest
         public float EnergyArmour => 300f;
         public CombatantKind CombatKind => CombatantKind.Player;
         public float Damage;
+        public float Impulse;
         public int Hits;
         public readonly List<Vector3> From = new();
 
         public void ApplyDamage(in DamageResult result, Vector3 hitPoint, Vector3 fromDir, int attackerId)
         {
             Damage += result.Damage;
+            Impulse += result.Impulse;
             Hits++;
             if (From.Count < 64) From.Add(fromDir);
         }

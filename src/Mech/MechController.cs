@@ -158,11 +158,178 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
     /// <summary>True if the swarm blocked the last move (tests/HUD).</summary>
     public bool CrowdBlocked { get; private set; }
 
+    /// <summary>
+    /// Host damage entry point. <paramref name="fromDir"/> is the direction the hit pushes (attacker → mech).
+    /// Impulse-only hits (0 damage, e.g. NPC → player) still count toward knockdown (GDD §3.6).
+    /// </summary>
     public void ApplyDamage(in Bulwark.Sim.Combat.DamageResult result, Vector3 hitPoint, Vector3 fromDir, int attackerId)
     {
-        if (result.Damage <= 0f) return;
-        CurrentAP = MathF.Max(0f, CurrentAP - result.Damage); // 0 AP → Downed arrives in F2.9
-        _events?.Publish(new Bulwark.Sim.Combat.MechDamaged(PeerId, result.Damage, hitPoint, fromDir, CurrentAP));
+        if (result.Damage > 0f)
+        {
+            CurrentAP = MathF.Max(0f, CurrentAP - result.Damage); // 0 AP → Downed arrives in F2.9
+            _events?.Publish(new Bulwark.Sim.Combat.MechDamaged(PeerId, result.Damage, hitPoint, fromDir, CurrentAP));
+        }
+        float impulse = result.Impulse * _impulseScale;
+        if (impulse > 0f && Launched && IsInsideTree() && MechKnockdown.AddImpulse(ref _kd, impulse, fromDir, Stability, KnockdownRules))
+            BeginTumble();
+    }
+
+    // ---- Knockdown (F2.8) ----
+
+    private MechKnockdown _kd;
+    private float _impulseScale = Bulwark.Sim.Combat.CombatRules.Default.MechImpulseScale;
+    private RigidBody3D? _tumble;
+    private float _restTimer;
+    private Transform3D _getUpFrom = Transform3D.Identity;
+    private Bulwark.Sim.Flow.FlowFieldService? _flow;
+
+    /// <summary>Centre of the tumble body above the feet, m (matches the capsule's centre).</summary>
+    public const float TumbleCentreHeight = 2f;
+
+    /// <summary>Tumble body counts as settled below these speeds for this long.</summary>
+    public const float RestLinearSpeed = 0.5f, RestAngularSpeed = 0.6f, RestHoldSeconds = 0.3f;
+
+    public float Stability => Assembly?.Legs.Stability ?? 100f;
+
+    public KnockdownRules KnockdownRules =>
+        Assembly is { } a && a.Rules.Knockdown.Window > 0f ? a.Rules.Knockdown : KnockdownRules.Default;
+
+    /// <summary>Knockdown state (host; read-only for tests/HUD).</summary>
+    public MechKnockdown Knockdown => _kd;
+
+    /// <summary>The Jolt body driving the mech while it tumbles, else null.</summary>
+    public RigidBody3D? TumbleBody => _tumble;
+
+    private Node3D? Visual => GetNodeOrNull<Node3D>("Visual");
+
+    private CollisionShape3D? BodyShape => GetNodeOrNull<CollisionShape3D>("Shape");
+
+    private void BeginTumble()
+    {
+        var rules = KnockdownRules;
+        var dir = _kd.HitDir.LengthSquared() > 1e-8f ? _kd.HitDir.Normalized() : GlobalBasis * Vector3.Back;
+        var body = new RigidBody3D
+        {
+            Name = "TumbleBody",
+            TopLevel = true,
+            Mass = MathF.Max(500f, Assembly?.TotalWeight ?? 5000f),
+            CollisionLayer = LayerMechs,
+            CollisionMask = LayerTerrain | LayerStaticWorld,
+            ContinuousCd = true,
+            CanSleep = false,
+            LinearDamp = 0.3f,
+            AngularDamp = 1.0f,
+            CenterOfMassMode = RigidBody3D.CenterOfMassModeEnum.Custom,
+            CenterOfMass = new Vector3(0f, TumbleCentreHeight, 0f),
+            PhysicsMaterialOverride = new PhysicsMaterial { Friction = 0.9f, Bounce = 0.05f },
+        };
+        body.AddChild(new CollisionShape3D
+        {
+            Shape = new BoxShape3D { Size = new Vector3(1.8f, 3.8f, 1.4f) },
+            Position = new Vector3(0f, TumbleCentreHeight, 0f),
+        });
+        AddChild(body);
+        body.GlobalTransform = GlobalTransform;
+        float speed = rules.LaunchSpeed * Math.Clamp(_kd.Overload, 1f, 2f);
+        body.LinearVelocity = new Vector3(Velocity.X, 0f, Velocity.Z) * 0.5f + dir * speed + Vector3.Up * rules.LaunchUpSpeed;
+        body.AngularVelocity = Vector3.Up.Cross(dir).Normalized() * rules.Spin;
+        _tumble = body;
+        _restTimer = 0f;
+        _state.Velocity = Vector3.Zero;
+        _state.Boosting = false;
+        Velocity = Vector3.Zero;
+        BodyShape?.SetDeferred(CollisionShape3D.PropertyName.Disabled, true);
+        _events?.Publish(new Bulwark.Sim.Combat.MechKnockedDown(PeerId, dir, GlobalPosition));
+    }
+
+    /// <summary>While down: no motor, no crowd push, no fire. The tumble body drives the mech node and its visual.</summary>
+    private void StepKnockedDown(float dt)
+    {
+        var rules = KnockdownRules;
+        _energy.Update(dt, EnergyStats);
+        bool resting = false;
+        if (_tumble is not null)
+        {
+            var t = _tumble.GlobalTransform;
+            var centre = t * new Vector3(0f, TumbleCentreHeight, 0f);
+            GlobalPosition = centre - new Vector3(0f, TumbleCentreHeight, 0f);
+            Rotation = new Vector3(0f, _state.BodyYaw, 0f);
+            if (Visual is { } v) v.Transform = GlobalTransform.AffineInverse() * t;
+            bool still = _tumble.LinearVelocity.Length() < RestLinearSpeed && _tumble.AngularVelocity.Length() < RestAngularSpeed;
+            _restTimer = still ? _restTimer + dt : 0f;
+            resting = _restTimer >= RestHoldSeconds;
+            Velocity = _tumble.LinearVelocity;
+        }
+
+        bool getUpPressed = _jumpRequested || _quickBoostRequested || _intent.Boost;
+        _jumpRequested = false;
+        _quickBoostRequested = false;
+        if (getUpPressed) MechKnockdown.TryEarlyGetUp(ref _kd, ref _energy, EnergyStats, rules);
+
+        var before = _kd.Phase;
+        MechKnockdown.Step(ref _kd, dt, resting, Stability, rules);
+        if (_kd.Phase == KnockdownPhase.GettingUp && _tumble is not null) EndTumble();
+
+        if (_kd.Phase == KnockdownPhase.GettingUp)
+        {
+            float f = Math.Clamp(_kd.PhaseTime / rules.GetUpSeconds, 0f, 1f);
+            f = f * f * (3f - 2f * f);
+            if (Visual is { } v) v.Transform = _getUpFrom.InterpolateWith(Transform3D.Identity, f);
+            Velocity = new Vector3(0f, MathF.Min(Velocity.Y, 0f) - Stats.Gravity * dt, 0f);
+            MoveAndSlide();
+        }
+        else if (_kd.Phase == KnockdownPhase.Standing && before != KnockdownPhase.Standing)
+        {
+            if (Visual is { } v) v.Transform = Transform3D.Identity;
+            Velocity = Vector3.Zero;
+            _state.Velocity = Vector3.Zero;
+            _events?.Publish(new Bulwark.Sim.Combat.MechGotUp(PeerId, GlobalPosition));
+        }
+    }
+
+    /// <summary>Hands control back from the Jolt body: stand the CharacterBody where the body lies, outside props.</summary>
+    private void EndTumble()
+    {
+        var body = _tumble!;
+        var t = body.GlobalTransform;
+        var centre = t * new Vector3(0f, TumbleCentreHeight, 0f);
+        var pos = new Vector3(centre.X, centre.Y - TumbleCentreHeight, centre.Z);
+        var flow = _flow?.Current;
+        if (flow is not null && flow.IsSolidAt(pos.X, pos.Z) && flow.TryNearestFree(pos.X, pos.Z, 8, out float fx, out float fz))
+        {
+            pos.X = fx;
+            pos.Z = fz;
+        }
+        if (_world?.HeightField is { } hf) pos.Y = MathF.Max(pos.Y, hf.Sample(pos.X, pos.Z));
+        // Face where the body's front ended up (flattened), so the get-up doesn't spin.
+        var fwd = t.Basis * Vector3.Forward;
+        if (new Vector2(fwd.X, fwd.Z).LengthSquared() > 0.04f)
+        {
+            _state.BodyYaw = MechMotor.WrapAngle(MathF.Atan2(-fwd.X, -fwd.Z));
+        }
+        GlobalPosition = pos;
+        Rotation = new Vector3(0f, _state.BodyYaw, 0f);
+        _getUpFrom = GlobalTransform.AffineInverse() * t;
+        RemoveChild(body);
+        body.QueueFree();
+        _tumble = null;
+        Velocity = Vector3.Zero;
+        BodyShape?.SetDeferred(CollisionShape3D.PropertyName.Disabled, false);
+        ResetPhysicsInterpolation();
+    }
+
+    /// <summary>Ends any knockdown at once (teleports, tests).</summary>
+    private void ClearKnockdown()
+    {
+        if (_tumble is not null)
+        {
+            RemoveChild(_tumble);
+            _tumble.QueueFree();
+            _tumble = null;
+            BodyShape?.SetDeferred(CollisionShape3D.PropertyName.Disabled, false);
+        }
+        _kd = default;
+        if (Visual is { } v) v.Transform = Transform3D.Identity;
     }
 
     /// <summary>Body yaw change during the last physics step, rad (debug/test stat).</summary>
@@ -174,7 +341,10 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
     public override void _Ready()
     {
         if (Bootstrap.Services.TryGet<DefCatalog>(out var catalog))
+        {
             ApplyLoadout(catalog);
+            _impulseScale = catalog.CombatRules.MechImpulseScale;
+        }
         if (!Launched)
         {
             GD.PushError($"Mech '{Name}' cannot launch: {string.Join(" ", _launchProblems)}");
@@ -201,6 +371,7 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
         Bootstrap.Services.TryGet(out _events);
         Bootstrap.Services.TryGet(out _targets);
         Bootstrap.Services.TryGet(out _world);
+        Bootstrap.Services.TryGet(out _flow);
         if (Bootstrap.Services.TryGet<DebugStats>(out var stats))
         {
             string category = $"Mech p{PeerId}";
@@ -249,6 +420,12 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
     public override void _PhysicsProcess(double delta)
     {
         float dt = (float)delta;
+        if (_kd.IsDown)
+        {
+            StepKnockedDown(dt);
+            return;
+        }
+        if (_kd.ImmunityLeft > 0f || _kd.Gauge > 0f) MechKnockdown.Step(ref _kd, dt, false, Stability, KnockdownRules);
         bool grounded = IsOnFloor();
         var intent = _intent;
         intent.Jump = _jumpRequested && grounded;
@@ -371,14 +548,14 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
         var left = new Vector3(-right.X, right.Y, right.Z);
         var input = new WeaponFireInput
         {
-            FireRight = _intent.FireRight,
-            FireLeft = _intent.FireLeft,
+            FireRight = _intent.FireRight && _kd.CanAct,
+            FireLeft = _intent.FireLeft && _kd.CanAct,
             AimPoint = _intent.AimPoint,
             AimForward = Basis.FromEuler(new Vector3(_intent.AimPitch, _intent.AimYaw, 0f)) * Vector3.Forward,
             RightMuzzle = GlobalPosition + basis * right,
             LeftMuzzle = GlobalPosition + basis * left,
             ShoulderMuzzle = GlobalPosition + basis * ShoulderMuzzleOffset,
-            FireShoulder = _fireShoulderRequested,
+            FireShoulder = _fireShoulderRequested && _kd.CanAct,
             Reload = _reloadRequested,
             HasLockTarget = hasLock,
             LockTargetPosition = lockTarget.Position,
@@ -443,6 +620,21 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
 
     public bool IsLaunched() => Launched;
 
+    // Knockdown state for the GDScript HUD (F2.8).
+
+    /// <summary>Knockdown gauge, 0..1 of Stability.</summary>
+    public float GetStabilityFraction() => _kd.Fraction(Stability);
+
+    /// <summary>Smallest hit that counts, as a fraction of Stability.</summary>
+    public float GetMinHitFraction() => KnockdownRules.MinHitFraction;
+
+    public bool IsKnockedDown() => _kd.IsDown;
+
+    /// <summary>Seconds of knockdown immunity left.</summary>
+    public float GetKnockdownImmunity() => _kd.ImmunityLeft;
+
+    public bool CanGetUpEarly() => _kd.CanGetUpEarly(KnockdownRules);
+
     public string GetWeaponName(int slot) => slot is >= 0 and < 3 ? _weaponNames[slot] : "";
 
     public float GetEnergyPerShot(int slot) => _weapons?.Weapon((WeaponSlot)slot)?.EnergyPerShot ?? 0f;
@@ -505,6 +697,7 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
     /// <summary>Teleports the mech (spawning, tests). Clears velocity.</summary>
     public void Place(Vector3 position, float yaw)
     {
+        ClearKnockdown();
         GlobalPosition = position;
         _state = new MechMotorState { BodyYaw = MechMotor.WrapAngle(yaw) };
         _intent = new MechIntent { AimYaw = _state.BodyYaw };

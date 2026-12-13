@@ -379,7 +379,7 @@ public sealed class EnemyProjectiles : ISimTickable, IEnemyProjectileSpawner
         horizontal = horizontal.LengthSquared() > 1e-6f ? horizontal.Normalized() : Vector3.Forward;
         if (hitTarget >= 0)
         {
-            ApplyToTarget(hitTarget, Damage[s], DamageType[s], point, horizontal);
+            ApplyToTarget(hitTarget, Damage[s], DamageType[s], Impulse[s], point, horizontal);
             MechHits++;
         }
         if (hitCorpse >= 0 && Corpses is { } c)
@@ -396,7 +396,7 @@ public sealed class EnemyProjectiles : ISimTickable, IEnemyProjectileSpawner
                 if (f <= 0f) continue;
                 var away = _tFeet[k] - point;
                 away.Y = 0f;
-                ApplyToTarget(k, Damage[s] * f, DamageType[s], point, away.LengthSquared() > 1e-6f ? away.Normalized() : horizontal);
+                ApplyToTarget(k, Damage[s] * f, DamageType[s], Impulse[s] * f, point, away.LengthSquared() > 1e-6f ? away.Normalized() : horizontal);
             }
             if (Corpses is { } corpses && corpses.Count > 0)
             {
@@ -414,7 +414,7 @@ public sealed class EnemyProjectiles : ISimTickable, IEnemyProjectileSpawner
         _events?.Publish(new EnemyProjectileImpact(point, normal, surface, Visual[s]));
     }
 
-    private void ApplyToTarget(int k, float damage, Bulwark.Mech.DamageType type, Vector3 point, Vector3 fromDir)
+    private void ApplyToTarget(int k, float damage, Bulwark.Mech.DamageType type, float impulse, Vector3 point, Vector3 fromDir)
     {
         var target = _tRef[k];
         var e = new DamageEvent
@@ -425,6 +425,7 @@ public sealed class EnemyProjectiles : ISimTickable, IEnemyProjectileSpawner
             Type = type,
             KineticArmour = target.KineticArmour,
             EnergyArmour = target.EnergyArmour,
+            Impulse = impulse,
         };
         var r = DamageResolver.Resolve(in e, Rules);
         target.ApplyDamage(in r, point, fromDir, 0);

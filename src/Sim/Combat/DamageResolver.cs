@@ -33,10 +33,13 @@ public readonly record struct CombatRules
     /// <summary>Splash damage at the edge of the radius, as a fraction of the centre (linear falloff).</summary>
     public float SplashMinFraction { get; init; }
 
+    /// <summary>Converts a hit's impulse (m/s per unit mass, as enemies and corpses take it) into mech stability units (F2.8).</summary>
+    public float MechImpulseScale { get; init; }
+
     public static CombatRules Default => new()
     {
         ArmourK = 1000f, PlayerToPlayer = 0.25f, PlayerToNpcAlly = 0.25f, NpcToPlayer = 0f, NpcToNpcAlly = 0f,
-        SplashMinFraction = 0.25f,
+        SplashMinFraction = 0.25f, MechImpulseScale = 12f,
     };
 }
 

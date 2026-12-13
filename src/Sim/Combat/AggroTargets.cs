@@ -46,6 +46,12 @@ public interface IAggroTarget
 /// <summary>A mech took damage (F2.6): HUD direction arcs/vignette, hit sparks.</summary>
 public readonly record struct MechDamaged(int PeerId, float Amount, Vector3 HitPoint, Vector3 FromDirection, float ApAfter);
 
+/// <summary>A mech was knocked down (F2.8): <paramref name="Direction"/> is the push direction.</summary>
+public readonly record struct MechKnockedDown(int PeerId, Vector3 Direction, Vector3 Position);
+
+/// <summary>A knocked-down mech is standing again (F2.8).</summary>
+public readonly record struct MechGotUp(int PeerId, Vector3 Position);
+
 /// <summary>
 /// Registry of aggro targets (F2.6): a small list scanned by enemy decisions. Mechs register themselves;
 /// squads and emplacements will too. Main thread only.

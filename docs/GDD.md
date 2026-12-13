@@ -106,6 +106,12 @@ Hand weapons use **magazines with infinite reserve** (reload time is the limiter
 ### 3.6 Damage, knockdown and friendly fire
 - **Damage types:** Kinetic and Energy. Armour reduces each type separately: damage × K / (K + armour), K = 1,000 (`CombatRules`), so 1,000 armour halves a hit and nothing is ever immune. Explosions count as kinetic and add knockback; splash falls off linearly to 25% at the edge of the radius.
 - **Knockback & knockdown:** every hit carries an impulse. If accumulated impulse exceeds `Stability` within a short window, the mech is **knocked down**: it topples in a physics-driven tumble, cannot act for ~1.5 s *(tune)*, then gets up. NPC infantry **ragdoll**.
+  - Only heavy hits count: a hit adds to the knockdown gauge only if its impulse is at least 25% of `Stability`; the gauge drains at `Stability` per second (1 s window). Lighter hits (Spitter globs, Skitter bites) never add up to a knockdown, and they don't push the mech either (no knockback below the threshold).
+  - Hit impulse × `MechImpulseScale` (12) = stability units. Biped (Stability 100) goes down from ~2 close missiles; the tank (320) only counts near-direct missile hits and needs ~4.
+  - Knocked down: flung away from the hits and toppled (5 m/s, more for bigger overloads, plus 3 m/s up). No moving, boosting, jumping or firing; the camera still looks around; reloads and energy regen continue. Gets up 1.5 s after coming to rest (4 s hard cap), a 0.6 s get-up with no control.
+  - **Early get-up:** after 0.8 s at rest, Jump / Boost / Quick-boost stands up at once for 250 energy (refused while redlined).
+  - **Knockdown immunity:** no gauge build-up while down and for 1.5 s after standing (damage still lands). The gauge resets on knockdown.
+  - Explosion splash (missiles) hits mechs, the shooter's own included, at the player → player rate below. Bullets pass through mechs.
 - **Friendly fire:**
   - Player → player: **25% damage**, full knockback/knockdown.
   - Player → NPC ally: 25% damage, full knockback/ragdoll.
@@ -367,7 +373,7 @@ Granted by completing particular bonus objectives (§10.2). Secret items are sho
 
 ## 14. HUD
 - **Centre:** FCS lock box, lock markers, multi-lock counter, crosshair.
-- **Top-left:** AP bar, energy bar (with redline), knockdown/stability meter.
+- **Top-left:** AP bar, energy bar (with redline), knockdown/stability meter (gauge with a tick at the smallest hit that counts; `STABLE` while immune). Centre-low: `KNOCKED DOWN`, then `GET UP: SPACE` once an early get-up is allowed.
 - **Bottom-right:** weapon slots (ammo/magazine/reload, energy cost).
 - **Top-right:** minimap with radar range. Shows enemies, allies, pings, FOB.
 - **Top-centre:** wave counter, timer, team points, FOB HP.
@@ -444,6 +450,8 @@ Agreed with the owner during the design interview (2026-12-10):
 - Swarm rendering (F2.2): until real art exists, enemies use a procedural placeholder Skitter (low-poly six-legged crawler, muted rust carapace, emissive eyes) with a procedural tripod-gait walk baked to a VAT; mesh LODs are deferred until real art (or F9.5); swarm shadows on unless they break the 60 FPS budget; per-instance variety = walk-phase offset (scaled to speed) and ±8% tint, no size jitter. Agreed 2026-12-11.
 
 ---
+
+- Knockback & knockdown (F2.8): only heavy hits knock down (per-hit minimum 25% of Stability, so globs/bites never add up); Jolt rigid-body tumble; knockdown immunity while down and 1.5 s after standing; no knockback below the threshold; missile splash hits mechs including your own (25% damage, full impulse), bullets pass through; while down only the camera works, auto get-up 1.5 s after resting (4 s cap), early get-up after 0.8 s at rest for 250 energy; HUD stability meter + KNOCKED DOWN warning. Spitter glob impulse retuned 2 → 1.5. Agreed 2026-12-13.
 
 ## 18. Open Questions
 Add questions here instead of deciding them silently. Remove them once the owner answers (and add the answer to §17).

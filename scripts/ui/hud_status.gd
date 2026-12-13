@@ -1,8 +1,8 @@
-## Top-left HUD panel (F1.8, GDD §14): AP, energy with the 30% redline marker, speed, boost state.
-## Space below is reserved for the stability meter (F2.8).
+## Top-left HUD panel (F1.8, GDD §14): AP, energy with the 30% redline marker, speed, boost state,
+## and the knockdown stability meter (F2.8).
 extends Control
 
-const PANEL := Vector2(440, 176)
+const PANEL := Vector2(440, 214)
 const BAR_W := 400.0
 
 var mech: Object
@@ -65,5 +65,20 @@ func _draw() -> void:
 	draw_rect(Rect2(qb_rect.position, Vector2(qb_rect.size.x * qb, qb_rect.size.y)), HudStyle.CYAN if qb >= 1.0 else HudStyle.CYAN_DIM)
 	HudStyle.draw_text(self, Vector2(x + 290, 160), "QB", HudStyle.FONT_SMALL, HudStyle.CYAN_DIM)
 
+	# Stability: knockdown gauge (amber past 60%), tick at the smallest hit that counts, STABLE while immune.
+	var stab: float = mech.GetStabilityFraction()
+	var down: bool = mech.IsKnockedDown()
+	var immune: bool = mech.GetKnockdownImmunity() > 0.0
+	var s_color := HudStyle.AMBER if stab > 0.6 or down else HudStyle.CYAN
+	HudStyle.draw_text(self, Vector2(x, 186), "STB", HudStyle.FONT_SMALL, HudStyle.CYAN_DIM)
+	var s_rect := Rect2(x + 44, 178, BAR_W - 44 - 90, 8)
+	draw_rect(s_rect, HudStyle.CYAN_DIM, false, HudStyle.LINE_THIN)
+	draw_rect(Rect2(s_rect.position, Vector2(s_rect.size.x * (1.0 if down else stab), s_rect.size.y)), s_color)
+	var min_x: float = s_rect.position.x + s_rect.size.x * mech.GetMinHitFraction()
+	draw_line(Vector2(min_x, 174), Vector2(min_x, 190), HudStyle.CYAN_DIM, HudStyle.LINE_THIN)
+	if immune:
+		HudStyle.draw_text(self, Vector2(x + BAR_W - 80, 186), "STABLE", HudStyle.FONT_SMALL, HudStyle.CYAN, HORIZONTAL_ALIGNMENT_RIGHT, 80)
+
 	state = {"ap_text": ap_text, "ap_fraction": ap_frac, "energy_fraction": energy_frac,
-		"energy_red": redlined, "speed_text": speed_text, "speed_kmh": kmh, "boost_tag": boosting, "quick_boost_ready": qb}
+		"energy_red": redlined, "speed_text": speed_text, "speed_kmh": kmh, "boost_tag": boosting, "quick_boost_ready": qb,
+		"stability_fraction": stab, "knocked_down": down, "stable_tag": immune}

@@ -31,6 +31,9 @@ public sealed class CombatTargets
 
     public Bulwark.Sim.Combat.CombatRules Rules { get; set; } = Bulwark.Sim.Combat.CombatRules.Default;
 
+    /// <summary>Mechs and other aggro targets; Player-kind ones take explosion splash (F2.8). Null = none.</summary>
+    public Bulwark.Sim.Combat.AggroTargets? Aggro { get; set; }
+
     /// <summary>Who fired (players now; emplacements/squads later).</summary>
     public Bulwark.Sim.Combat.CombatantKind Attacker { get; set; } = Bulwark.Sim.Combat.CombatantKind.Player;
 }
@@ -74,6 +77,9 @@ public sealed class ProjectileSystem : ISimTickable
     public long EnemyHits { get; private set; }
 
     public long CorpseHits { get; private set; }
+
+    /// <summary>Explosion splash hits on mechs (F2.8).</summary>
+    public long MechSplashHits { get; private set; }
 
     private readonly int[] _splash = new int[256];
 
@@ -264,6 +270,35 @@ public sealed class ProjectileSystem : ISimTickable
                 if (f <= 0f) continue;
                 var r = Resolve(combat, Bulwark.Sim.Combat.CombatantKind.Enemy, splashDamage * f, Bulwark.Mech.DamageType.Kinetic, splashImpulse * f, enemies, e, rules);
                 enemies.ApplyDamage(e, r.Damage, r.Impulse, d > 1e-4f ? away / d : Vector3.Up, owner);
+            }
+        }
+        if (combat.Aggro is { } aggro)
+        {
+            // Explosion splash also hits mechs, the shooter's own included (F2.8; GDD §3.6 player → player 25%,
+            // full impulse). Direct hits on mechs stay off: bullets pass through them.
+            for (int k = 0; k < aggro.Count; k++)
+            {
+                var target = aggro[k];
+                if (!target.IsAlive || target.CombatKind != Bulwark.Sim.Combat.CombatantKind.Player) continue;
+                float d = EnemyProjectiles.DistanceToCylinder(point, target.FeetPosition, target.BodyRadius, target.BodyHeight);
+                if (d > radius) continue;
+                float f = Bulwark.Sim.Combat.DamageResolver.SplashFraction(d, radius, rules);
+                if (f <= 0f) continue;
+                var e = new Bulwark.Sim.Combat.DamageEvent
+                {
+                    Attacker = combat.Attacker,
+                    Victim = target.CombatKind,
+                    Damage = splashDamage * f,
+                    Type = Bulwark.Mech.DamageType.Kinetic,
+                    KineticArmour = target.KineticArmour,
+                    EnergyArmour = target.EnergyArmour,
+                    Impulse = splashImpulse * f,
+                };
+                var r = Bulwark.Sim.Combat.DamageResolver.Resolve(in e, rules);
+                var away = target.FeetPosition - point;
+                away.Y = 0f;
+                target.ApplyDamage(in r, point, away.LengthSquared() > 1e-6f ? away.Normalized() : dir, owner);
+                MechSplashHits++;
             }
         }
         if (corpses is not null)

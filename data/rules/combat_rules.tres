@@ -12,3 +12,4 @@ PlayerToNpcAlly = 0.25
 NpcToPlayer = 0.0
 NpcToNpcAlly = 0.0
 SplashMinFraction = 0.25
+MechImpulseScale = 12.0

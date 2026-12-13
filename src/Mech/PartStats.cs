@@ -159,4 +159,48 @@ public readonly record struct MechRules
     public float WeightPenalty { get; init; }
 
     public float RedlineRecoverFraction { get; init; }
+
+    /// <summary>Knockdown tunables (F2.8, GDD §3.6).</summary>
+    public KnockdownRules Knockdown { get; init; }
+}
+
+/// <summary>Knockdown gauge, tumble and get-up tunables (F2.8). Part of <see cref="MechRules"/>.</summary>
+public readonly record struct KnockdownRules
+{
+    /// <summary>The gauge drains at Stability / Window per second, s.</summary>
+    public float Window { get; init; }
+
+    /// <summary>A hit counts only if its impulse is at least this fraction of Stability.</summary>
+    public float MinHitFraction { get; init; }
+
+    /// <summary>Seconds at rest before the automatic get-up.</summary>
+    public float RestSeconds { get; init; }
+
+    /// <summary>Hard cap from knockdown to the start of the get-up, s.</summary>
+    public float MaxSeconds { get; init; }
+
+    /// <summary>Seconds at rest before Jump/Boost may stand up early.</summary>
+    public float EarlyGetUpAfter { get; init; }
+
+    public float EarlyGetUpEnergy { get; init; }
+
+    /// <summary>Duration of the get-up blend (still no control), s.</summary>
+    public float GetUpSeconds { get; init; }
+
+    /// <summary>Knockdown immunity after standing, s.</summary>
+    public float ImmunitySeconds { get; init; }
+
+    /// <summary>Horizontal launch speed at gauge = Stability (× clamp(gauge/stability, 1, 2)), m/s.</summary>
+    public float LaunchSpeed { get; init; }
+
+    public float LaunchUpSpeed { get; init; }
+
+    /// <summary>Topple spin, rad/s.</summary>
+    public float Spin { get; init; }
+
+    public static KnockdownRules Default => new()
+    {
+        Window = 1f, MinHitFraction = 0.25f, RestSeconds = 1.5f, MaxSeconds = 4f, EarlyGetUpAfter = 0.8f,
+        EarlyGetUpEnergy = 250f, GetUpSeconds = 0.6f, ImmunitySeconds = 1.5f, LaunchSpeed = 5f, LaunchUpSpeed = 3f, Spin = 2.5f,
+    };
 }

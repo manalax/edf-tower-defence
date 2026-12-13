@@ -2,8 +2,10 @@ namespace Bulwark.Tests.Sim.Combat;
 
 using System;
 using System.Linq;
+using Bulwark.Sim.Combat;
 using Bulwark.Sim.Corpses;
 using Bulwark.Sim.Swarm;
+using Bulwark.Tests.Sim.Swarm;
 using GdUnit4;
 using Godot;
 using static GdUnit4.Assertions;
@@ -120,5 +122,41 @@ public class ProjectileCombatTest
         AssertThat(GC.GetAllocatedBytesForCurrentThread() - before).IsEqual(0L);
         AssertThat(rig.Kills.Count).IsGreater(10);
     }
+    [TestCase]
+    public void MissileSplashHitsMechsAtThePlayerRateWithFullImpulse()
+    {
+        var rig = new CombatRig(goal: false);
+        var targets = new AggroTargets();
+        rig.Projectiles.Combat!.Aggro = targets;
+        var mech = new AggroTest.FakeTarget { FeetPosition = new Vector3(0, rig.Ground(0, -30), -30) };
+        var far = new AggroTest.FakeTarget { TargetId = 2, FeetPosition = new Vector3(20, rig.Ground(20, -30), -30) };
+        targets.Add(mech);
+        targets.Add(far);
+        // Straight down onto the ground 3 m from the mech's feet: 1.4 m outside its 1.6 m body.
+        rig.Fire(new Vector3(3, rig.Ground(3, -30) + 6f, -30), Vector3.Down, 300f, speed: 120f, impulse: 8f, splash: 4f);
+        rig.Resolve();
+        float d = 1.4f;
+        float f = 1f + (0.25f - 1f) * d / 4f;
+        AssertThat(mech.Hits).IsEqual(1);
+        AssertThat(mech.Damage).IsEqualApprox(300f * f * 0.25f * 1000f / 1400f, 0.5f); // player → player 25%, kinetic armour 400
+        AssertThat(mech.Impulse).IsEqualApprox(8f * f, 0.05f);                           // impulse unreduced
+        AssertThat(mech.From[0].X).IsLess(-0.9f);                                       // pushed away from the blast
+        AssertThat(far.Hits).IsEqual(0);
+        AssertThat(rig.Projectiles.MechSplashHits).IsEqual(1L);
+    }
+
+    [TestCase]
+    public void BulletsPassThroughMechs()
+    {
+        var rig = new CombatRig(goal: false);
+        var targets = new AggroTargets();
+        rig.Projectiles.Combat!.Aggro = targets;
+        var mech = new AggroTest.FakeTarget { FeetPosition = new Vector3(0, rig.Ground(0, -20), -20) };
+        targets.Add(mech);
+        rig.Fire(new Vector3(0, mech.FeetPosition.Y + 2f, 0), Vector3.Forward, 45f);
+        rig.Resolve();
+        AssertThat(mech.Hits).IsEqual(0);
+    }
+
 #pragma warning restore GdUnit0501
 }

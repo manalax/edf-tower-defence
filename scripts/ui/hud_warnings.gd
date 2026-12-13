@@ -1,4 +1,5 @@
-## Centre-low HUD warnings (F1.8): flashing tags for REDLINE, RELOAD R/L/S and NO LAUNCH.
+## Centre-low HUD warnings (F1.8): flashing tags for REDLINE, RELOAD R/L/S and NO LAUNCH;
+## KNOCKED DOWN and the early get-up hint (F2.8).
 extends Control
 
 const SLOT_SHORT := ["R", "L", "S"]
@@ -23,6 +24,10 @@ func current_warnings() -> PackedStringArray:
 	if not mech.IsLaunched():
 		list.append("NO LAUNCH")
 		return list
+	if mech.IsKnockedDown():
+		list.append("KNOCKED DOWN")
+		if mech.CanGetUpEarly():
+			list.append("GET UP: SPACE")
 	if mech.IsRedlined():
 		list.append("REDLINE")
 	var reloading := PackedStringArray()
@@ -42,6 +47,8 @@ func _draw() -> void:
 	var vp := get_viewport_rect().size
 	var y := vp.y * 0.68
 	for w in list:
-		var color := HudStyle.RED if w == "REDLINE" or w == "NO LAUNCH" else HudStyle.AMBER
+		var color := HudStyle.RED if w in ["REDLINE", "NO LAUNCH", "KNOCKED DOWN"] else HudStyle.AMBER
+		if w == "GET UP: SPACE":
+			color = HudStyle.CYAN
 		HudStyle.draw_text(self, Vector2(0, y), w, HudStyle.FONT_MED, color, HORIZONTAL_ALIGNMENT_CENTER, vp.x)
 		y += 28.0

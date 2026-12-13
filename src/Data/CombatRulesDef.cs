@@ -22,6 +22,10 @@ public partial class CombatRulesDef : DefBase
     [ExportGroup("Splash")]
     [Export(PropertyHint.Range, "0,1,0.05")] public float SplashMinFraction { get; set; } = 0.25f;
 
+    [ExportGroup("Knockdown")]
+    /// <summary>Hit impulse × this = mech stability units (F2.8).</summary>
+    [Export] public float MechImpulseScale { get; set; } = 12f;
+
     public CombatRules ToRules() => new()
     {
         ArmourK = ArmourK,
@@ -30,6 +34,7 @@ public partial class CombatRulesDef : DefBase
         NpcToPlayer = NpcToPlayer,
         NpcToNpcAlly = NpcToNpcAlly,
         SplashMinFraction = SplashMinFraction,
+        MechImpulseScale = MechImpulseScale,
     };
 
     protected override void ValidateFields(List<string> p)
@@ -38,5 +43,6 @@ public partial class CombatRulesDef : DefBase
         foreach (var (name, v) in new[] { (nameof(PlayerToPlayer), PlayerToPlayer), (nameof(PlayerToNpcAlly), PlayerToNpcAlly),
                      (nameof(NpcToPlayer), NpcToPlayer), (nameof(NpcToNpcAlly), NpcToNpcAlly), (nameof(SplashMinFraction), SplashMinFraction) })
             if (v is < 0f or > 1f) p.Add($"{name} must be in 0..1.");
+        NonNegative(p, nameof(MechImpulseScale), MechImpulseScale);
     }
 }

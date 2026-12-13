@@ -124,7 +124,7 @@ public partial class Bootstrap : Node
         Debug.AddProvider("Swarm", "deep overlap %", () => enemies.OverlapFraction() * 100f, "0.0");
 
         var playerProjectiles = new PlayerProjectiles(world, Events, targets);
-        playerProjectiles.System.Combat = new CombatTargets { Enemies = enemies, Corpses = corpses, Rules = catalog.CombatRules };
+        playerProjectiles.System.Combat = new CombatTargets { Enemies = enemies, Corpses = corpses, Aggro = aggro, Rules = catalog.CombatRules };
 
         // Enemy projectiles (F2.7): Spitter globs, up to 10,000 live.
         var enemyProjectiles = new EnemyProjectiles(world, Events)
