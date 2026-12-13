@@ -41,6 +41,7 @@ func _ready() -> void:
 	if combat:
 		combat.connect("MechHit", _on_mech_hit)
 		combat.connect("GlobImpact", _on_glob_impact)
+		combat.connect("MechDowned", _on_mech_downed)
 	for i in POOL_SIZE:
 		_emitters.append(_make_emitter())
 	_light_timers.resize(LIGHT_POOL_SIZE)
@@ -172,6 +173,18 @@ func _on_mech_hit(position: Vector3, direction: Vector3, _amount: float) -> void
 	p.scale = Vector3.ONE * 0.8
 	p.restart()
 	p.emitting = true
+
+
+var mech_downs := 0
+
+
+## A mech went Downed (F2.9): a ring of spark bursts around the wreck.
+func _on_mech_downed(position: Vector3) -> void:
+	mech_downs += 1
+	for i in 5:
+		var a := TAU * i / 5.0
+		_on_mech_hit(position + Vector3(cos(a) * 1.2, 1.0 + i * 0.4, sin(a) * 1.2), Vector3(-cos(a), -0.5, -sin(a)), 0.0)
+	mech_hits -= 5
 
 
 ## Bursts currently playing (tests/debug).

@@ -75,7 +75,9 @@ Strategy: **single-player vertical slice first**, built on the host-authoritativ
 - [x] **F2.8 Knockback & knockdown.** Impulse accumulation, stability, knockdown tumble + get-up. Applied to the mech.
   - AC: a close missile salvo knocks a biped down; it tumbles (Jolt), can't act, gets up after resting and is then immune for 1.5 s. One missile doesn't floor the tank. Light hits (globs/bites) never knock down. Early get-up works and costs energy.
   - 2026-12-13: `src/Mech/MechKnockdown.cs` (pure gauge/phases), `MechController` (Jolt `TumbleBody`, get-up, fire gate), mech splash in `ProjectileSystem`, HUD stability meter + KNOCKED DOWN / GET UP warnings, `MechImpulseScale` + knockdown block in rules data. Tests: `MechKnockdownTest`, `KnockdownTest`, `ProjectileCombatTest` (mech splash). Benches unchanged (combat enemy 1.55 / projectile 0.60 / corpse 0.40 ms; 10k globs 1.02 ms).
-- [ ] **F2.9 Downed state (solo).** 0 AP → Downed → mission-fail trigger in solo.
+- [x] **F2.9 Downed state (solo).** 0 AP → Downed → mission-fail trigger in solo.
+  - AC: at 0 AP the mech is Downed (collapses via the tumble body, can't act, enemies drop it, hits stop landing); when every player is Downed a 3 s beat runs, then the mission fails, the world freezes and the fail screen shows cause/kills/time; Enter / A restarts; a revive (debug F11) in the beat cancels.
+  - 2026-12-13: `src/Sim/Mission/MissionFailWatcher.cs` (all-players rule, `MissionFailed`), Downed state in `MechController` (`IDownable`, `PlayerDowned`/`PlayerRevived`), `DebugMechCommand` (902, F10/F11), `scripts/ui/fail_screen.gd` + `scenes/ui/fail_screen.tscn`, `Bootstrap.RestartMission`. Tests: `MissionFailWatcherTest`, `DownedTest`.
 
 ## M3 — Tower Defence Core (single player)
 - [ ] **F3.1 FOB.** FOB HP, damage from enemies reaching it, built-in light turret, defeat condition.

@@ -52,6 +52,12 @@ public readonly record struct MechKnockedDown(int PeerId, Vector3 Direction, Vec
 /// <summary>A knocked-down mech is standing again (F2.8).</summary>
 public readonly record struct MechGotUp(int PeerId, Vector3 Position);
 
+/// <summary>A mech hit 0 AP and is Downed (F2.9, GDD §3.7).</summary>
+public readonly record struct PlayerDowned(int PeerId, Vector3 Position);
+
+/// <summary>A Downed mech is back in action (revive in F6.7; debug repair now).</summary>
+public readonly record struct PlayerRevived(int PeerId, Vector3 Position);
+
 /// <summary>
 /// Registry of aggro targets (F2.6): a small list scanned by enemy decisions. Mechs register themselves;
 /// squads and emplacements will too. Main thread only.

@@ -18,6 +18,12 @@ public interface IMechInputSink
     Vector3 WorldPosition { get; }
 }
 
+/// <summary>A player mech that can be Downed (F2.9, GDD §3.7).</summary>
+public interface IDownable
+{
+    bool IsDowned { get; }
+}
+
 /// <summary>A mech whose weapons the host steps once per sim tick.</summary>
 public interface IWeaponHost
 {

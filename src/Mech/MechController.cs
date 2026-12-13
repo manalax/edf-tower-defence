@@ -18,7 +18,8 @@ using Godot;
 /// <see cref="DefCatalog"/>. A loadout that can't launch (unknown part, overweight, bad slot) leaves
 /// the mech inert and unregistered, so the host rejects its pilot's commands.</para>
 /// </summary>
-public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHost, Bulwark.Sim.Corpses.IBodyPusher, Bulwark.Sim.Combat.IAggroTarget
+public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHost, Bulwark.Sim.Corpses.IBodyPusher, Bulwark.Sim.Combat.IAggroTarget,
+    IDownable, Commands.IDebugRepairable
 {
     public const uint LayerTerrain = 1u << 0;
     public const uint LayerStaticWorld = 1u << 1;
@@ -144,7 +145,8 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
 
     Vector3 Bulwark.Sim.Combat.IAggroTarget.Velocity => Velocity;
 
-    public bool IsAlive => Launched && IsInsideTree();
+    /// <summary>Downed mechs drop out: enemies ignore them and hits no longer land (F2.9).</summary>
+    public bool IsAlive => Launched && IsInsideTree() && !IsDowned;
 
     public float KineticArmour => Assembly?.Body.KineticArmour ?? 0f;
 
@@ -164,12 +166,18 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
     /// </summary>
     public void ApplyDamage(in Bulwark.Sim.Combat.DamageResult result, Vector3 hitPoint, Vector3 fromDir, int attackerId)
     {
+        if (IsDowned || !Launched) return;
+        float impulse = result.Impulse * _impulseScale;
         if (result.Damage > 0f)
         {
-            CurrentAP = MathF.Max(0f, CurrentAP - result.Damage); // 0 AP → Downed arrives in F2.9
+            CurrentAP = MathF.Max(0f, CurrentAP - result.Damage);
             _events?.Publish(new Bulwark.Sim.Combat.MechDamaged(PeerId, result.Damage, hitPoint, fromDir, CurrentAP));
+            if (CurrentAP <= 0f)
+            {
+                GoDowned(fromDir, impulse);
+                return;
+            }
         }
-        float impulse = result.Impulse * _impulseScale;
         if (impulse > 0f && Launched && IsInsideTree() && MechKnockdown.AddImpulse(ref _kd, impulse, fromDir, Stability, KnockdownRules))
             BeginTumble();
     }
@@ -204,7 +212,106 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
 
     private CollisionShape3D? BodyShape => GetNodeOrNull<CollisionShape3D>("Shape");
 
-    private void BeginTumble()
+    // ---- Downed (F2.9, GDD §3.7) ----
+
+    /// <summary>At 0 AP: can't act, collapses and stays down until revived (F6.7) or debug-repaired.</summary>
+    public bool IsDowned { get; private set; }
+
+    private float _downedRestTime;
+    private StandardMaterial3D? _downedOverlay;
+
+    /// <summary>Collapse launch as a fraction of the knockdown launch when the killing hit was light.</summary>
+    public const float CollapseLaunchFraction = 0.2f;
+
+    private void GoDowned(Vector3 fromDir, float impulse)
+    {
+        IsDowned = true;
+        _downedRestTime = 0f;
+        _fcs?.ClearLocks();
+        if (_tumble is null)
+        {
+            // Slump where it stands; a heavy killing hit flings it like a knockdown.
+            var flat = new Vector3(fromDir.X, 0f, fromDir.Z);
+            _kd = new MechKnockdown
+            {
+                Phase = KnockdownPhase.Tumbling,
+                HitDir = flat.LengthSquared() > 1e-8f ? flat.Normalized() : GlobalBasis * Vector3.Back,
+            };
+            float overload = Stability > 0f ? impulse / Stability : 0f;
+            BeginTumble(Math.Clamp(overload, CollapseLaunchFraction, 2f));
+        }
+        else
+        {
+            _kd.Phase = KnockdownPhase.Tumbling;
+            _kd.PhaseTime = 0f;
+        }
+        SetDownedLook(true);
+        _events?.Publish(new Bulwark.Sim.Combat.PlayerDowned(PeerId, GlobalPosition));
+    }
+
+    /// <summary>Downed: the tumble body keeps driving the mech until it settles, then is frozen. Nothing else runs.</summary>
+    private void StepDowned(float dt)
+    {
+        _jumpRequested = false;
+        _quickBoostRequested = false;
+        if (_tumble is null) return;
+        FollowTumbleBody();
+        bool still = _tumble.LinearVelocity.Length() < RestLinearSpeed && _tumble.AngularVelocity.Length() < RestAngularSpeed;
+        _downedRestTime = still ? _downedRestTime + dt : 0f;
+        if (_downedRestTime >= 1f && !_tumble.Freeze) _tumble.Freeze = true; // a wreck at rest costs no physics
+    }
+
+    private void FollowTumbleBody()
+    {
+        var t = _tumble!.GlobalTransform;
+        var centre = t * new Vector3(0f, TumbleCentreHeight, 0f);
+        GlobalPosition = centre - new Vector3(0f, TumbleCentreHeight, 0f);
+        Rotation = new Vector3(0f, _state.BodyYaw, 0f);
+        if (Visual is { } v) v.Transform = GlobalTransform.AffineInverse() * t;
+        Velocity = _tumble.Freeze ? Vector3.Zero : _tumble.LinearVelocity;
+    }
+
+    /// <summary>Back in action at full AP (debug now; revive in F6.7 restores a fraction). Stands up via the get-up blend.</summary>
+    private void Revive(float apFraction)
+    {
+        CurrentAP = (Assembly?.Body.AP ?? 0f) * apFraction;
+        if (!IsDowned) return;
+        IsDowned = false;
+        SetDownedLook(false);
+        if (_tumble is not null)
+        {
+            _tumble.Freeze = false;
+            _kd.Phase = KnockdownPhase.Resting;
+            _kd.PhaseTime = KnockdownRules.RestSeconds; // next step starts the get-up
+        }
+        _events?.Publish(new Bulwark.Sim.Combat.PlayerRevived(PeerId, GlobalPosition));
+    }
+
+    public void DebugDown()
+    {
+        if (IsDowned || !Launched) return;
+        var r = new Bulwark.Sim.Combat.DamageResult(CurrentAP + 1f, 0f);
+        ApplyDamage(r, GlobalPosition + Vector3.Up * 2f, GlobalBasis * Vector3.Back, PeerId);
+    }
+
+    public void DebugRepair() => Revive(1f);
+
+    /// <summary>Dark overlay and visor off while Downed (presentation on the mech's own visual).</summary>
+    private void SetDownedLook(bool downed)
+    {
+        if (GetNodeOrNull<Node3D>("Visual/Head/Visor") is { } visor) visor.Visible = !downed;
+        _downedOverlay ??= new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.02f, 0.02f, 0.02f, 0.6f),
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+        };
+        if (Visual is { } v)
+            foreach (var child in v.GetChildren())
+                if (child is MeshInstance3D mesh) mesh.MaterialOverlay = downed ? _downedOverlay : null;
+    }
+
+    private void BeginTumble(float overload = -1f)
     {
         var rules = KnockdownRules;
         var dir = _kd.HitDir.LengthSquared() > 1e-8f ? _kd.HitDir.Normalized() : GlobalBasis * Vector3.Back;
@@ -230,9 +337,10 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
         });
         AddChild(body);
         body.GlobalTransform = GlobalTransform;
-        float speed = rules.LaunchSpeed * Math.Clamp(_kd.Overload, 1f, 2f);
-        body.LinearVelocity = new Vector3(Velocity.X, 0f, Velocity.Z) * 0.5f + dir * speed + Vector3.Up * rules.LaunchUpSpeed;
-        body.AngularVelocity = Vector3.Up.Cross(dir).Normalized() * rules.Spin;
+        float strength = overload >= 0f ? overload : Math.Clamp(_kd.Overload, 1f, 2f);
+        float up = Math.Clamp(strength, 0f, 1f);
+        body.LinearVelocity = new Vector3(Velocity.X, 0f, Velocity.Z) * 0.5f + dir * (rules.LaunchSpeed * strength) + Vector3.Up * (rules.LaunchUpSpeed * up);
+        body.AngularVelocity = Vector3.Up.Cross(dir).Normalized() * (rules.Spin * MathF.Max(up, 0.6f));
         _tumble = body;
         _restTimer = 0f;
         _state.Velocity = Vector3.Zero;
@@ -250,15 +358,10 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
         bool resting = false;
         if (_tumble is not null)
         {
-            var t = _tumble.GlobalTransform;
-            var centre = t * new Vector3(0f, TumbleCentreHeight, 0f);
-            GlobalPosition = centre - new Vector3(0f, TumbleCentreHeight, 0f);
-            Rotation = new Vector3(0f, _state.BodyYaw, 0f);
-            if (Visual is { } v) v.Transform = GlobalTransform.AffineInverse() * t;
+            FollowTumbleBody();
             bool still = _tumble.LinearVelocity.Length() < RestLinearSpeed && _tumble.AngularVelocity.Length() < RestAngularSpeed;
             _restTimer = still ? _restTimer + dt : 0f;
             resting = _restTimer >= RestHoldSeconds;
-            Velocity = _tumble.LinearVelocity;
         }
 
         bool getUpPressed = _jumpRequested || _quickBoostRequested || _intent.Boost;
@@ -329,6 +432,11 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
             BodyShape?.SetDeferred(CollisionShape3D.PropertyName.Disabled, false);
         }
         _kd = default;
+        if (IsDowned)
+        {
+            IsDowned = false;
+            SetDownedLook(false);
+        }
         if (Visual is { } v) v.Transform = Transform3D.Identity;
     }
 
@@ -420,6 +528,11 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
     public override void _PhysicsProcess(double delta)
     {
         float dt = (float)delta;
+        if (IsDowned)
+        {
+            StepDowned(dt);
+            return;
+        }
         if (_kd.IsDown)
         {
             StepKnockedDown(dt);
@@ -519,6 +632,14 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
     public void StepWeapons(float dt, ProjectilePool pool)
     {
         if (_weapons is null || !Launched) return;
+        if (IsDowned)
+        {
+            _hasLeadPoint = false;
+            _fireShoulderRequested = false;
+            _reloadRequested = false;
+            _cycleLockRequested = false;
+            return;
+        }
         var basis = Basis.FromEuler(new Vector3(0f, _state.BodyYaw, 0f));
 
         // FCS first, so this tick's shots use this tick's lock.
@@ -633,7 +754,10 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
     /// <summary>Seconds of knockdown immunity left.</summary>
     public float GetKnockdownImmunity() => _kd.ImmunityLeft;
 
-    public bool CanGetUpEarly() => _kd.CanGetUpEarly(KnockdownRules);
+    public bool CanGetUpEarly() => _kd.CanGetUpEarly(KnockdownRules) && !IsDowned;
+
+    /// <summary>Downed at 0 AP (F2.9).</summary>
+    public bool IsMechDowned() => IsDowned;
 
     public string GetWeaponName(int slot) => slot is >= 0 and < 3 ? _weaponNames[slot] : "";
 

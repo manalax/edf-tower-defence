@@ -8,6 +8,7 @@ using Bulwark.Net;
 using Bulwark.Sim.Combat;
 using Bulwark.Sim.Corpses;
 using Bulwark.Sim.Flow;
+using Bulwark.Sim.Mission;
 using Bulwark.Net.Commands;
 using Bulwark.Sim.Projectiles;
 using Bulwark.Sim.Swarm;
@@ -60,6 +61,7 @@ public partial class Bootstrap : Node
         var mechs = new MechRegistry();
         Services.Register(mechs);
         MechCommands.Register(dispatcher, mechs);
+        DebugMechCommands.Register(dispatcher, mechs, OS.IsDebugBuild());
 
         var world = new SimWorld();
         Services.Register(world);
@@ -150,12 +152,65 @@ public partial class Bootstrap : Node
         Debug.AddProvider("Projectiles", "impacts total", () => playerProjectiles.System.TotalImpacts);
         Debug.AddProvider("Projectiles", "sim ms", () => playerProjectiles.System.LastTickMs, "0.000");
 
+        // Downed & mission fail (F2.9): all players Downed → after a 3 s beat the mission fails and the world freezes.
+        var mission = new MissionFailWatcher(mechs, Events);
+        Services.Register(mission);
+        Clock.Register(mission, MissionFailWatcher.TickOrder);
+        Events.Subscribe<MissionFailed>(OnMissionFailed);
+        Debug.AddProvider("Mission", "state", () => (int)mission.State);
+        Debug.AddProvider("Mission", "survived s", () => mission.SecondsSurvived, "0.0");
+
         RegisterCoreStats(transport, dispatcher);
 
         // Run before every other node's _Process so presentation reads this frame's sim state and Alpha.
         // Default (pausable) process mode: pausing the SceneTree also pauses the sim.
         ProcessPriority = int.MinValue;
     }
+
+    /// <summary>Freeze the world on a mission fail; the fail screen runs while paused (F2.9).</summary>
+    private void OnMissionFailed(in MissionFailed e)
+    {
+        if (IsInsideTree() && FreezeOnFail) GetTree().Paused = true;
+    }
+
+    /// <summary>Tests turn this off to keep the scene running after a fail.</summary>
+    public static bool FreezeOnFail { get; set; } = true;
+
+    /// <summary>
+    /// Restarts the current mission (F2.9 fail screen): clears the swarm, corpses, projectiles and kill stats,
+    /// resets the fail watcher, unpauses and reloads the scene. Host-local mission control, not gameplay intent
+    /// (F5.1's state machine and the M6 lobby will own it).
+    /// </summary>
+    public void RestartMission()
+    {
+        ResetMissionState();
+        GetTree().Paused = false;
+        GetTree().ReloadCurrentScene();
+    }
+
+    /// <summary>The world reset half of <see cref="RestartMission"/> (no scene reload; tests).</summary>
+    public static void ResetMissionState()
+    {
+        if (Services.TryGet(out EnemySim? e)) e.Clear();
+        if (Services.TryGet(out CorpseSim? c)) c.Clear();
+        if (Services.TryGet(out PlayerProjectiles? pp)) pp.Pool.Clear();
+        if (Services.TryGet(out EnemyProjectiles? ep)) ep.Clear();
+        if (Services.TryGet(out KillStats? k)) k.Reset();
+        if (Services.TryGet(out MissionFailWatcher? m)) m.Reset();
+    }
+
+    /// <summary>0 = running, 1 = fail pending (all Downed), 2 = failed.</summary>
+    public int GetMissionState() => Services.TryGet(out MissionFailWatcher? m) ? (int)m.State : 0;
+
+    public float GetFailCountdown() => Services.TryGet(out MissionFailWatcher? m) ? m.CountdownLeft : 0f;
+
+    public double GetSecondsSurvived() => Services.TryGet(out MissionFailWatcher? m) ? m.SecondsSurvived : 0;
+
+    public string GetFailCause() => Services.TryGet(out MissionFailWatcher? m) ? m.Cause : "";
+
+    /// <summary>F10 / F11 (debug): down or fully repair the local mech through a <see cref="DebugMechCommand"/>.</summary>
+    public void SendDebugMech(int action) =>
+        Services.Get<CommandSender>().Send(new DebugMechCommand { Action = (DebugMechAction)action });
 
     public override void _Process(double delta)
     {

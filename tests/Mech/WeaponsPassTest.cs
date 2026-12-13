@@ -90,7 +90,8 @@ public class WeaponsPassTest
         try
         {
             Aim(mech, target, fireShoulder: true);
-            await PhysicsFrames(root, 2);
+            // The salvo fires on the next sim tick (30 Hz); under load two physics frames can pass without one.
+            for (int i = 0; i < 10 && mech.GetLockCount() > 0; i++) await PhysicsFrames(root, 1);
             Aim(mech, target);
             AssertThat(mech.GetLockCount()).IsEqual(0); // consumed by the salvo
             int waited = 0;

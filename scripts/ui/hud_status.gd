@@ -67,7 +67,9 @@ func _draw() -> void:
 
 	# Stability: knockdown gauge (amber past 60%), tick at the smallest hit that counts, STABLE while immune.
 	var stab: float = mech.GetStabilityFraction()
-	var down: bool = mech.IsKnockedDown()
+	var down: bool = mech.IsKnockedDown() and not mech.IsMechDowned()
+	if mech.IsMechDowned():
+		stab = 0.0
 	var immune: bool = mech.GetKnockdownImmunity() > 0.0
 	var s_color := HudStyle.AMBER if stab > 0.6 or down else HudStyle.CYAN
 	HudStyle.draw_text(self, Vector2(x, 186), "STB", HudStyle.FONT_SMALL, HudStyle.CYAN_DIM)

@@ -21,6 +21,9 @@ public partial class CombatEventRelay : Node
     /// <summary>A mech was bitten/hit (F2.6): spark VFX.</summary>
     [Signal] public delegate void MechHitEventHandler(Vector3 position, Vector3 direction, float amount);
 
+    /// <summary>A mech went Downed (F2.9): spark/smoke burst.</summary>
+    [Signal] public delegate void MechDownedEventHandler(Vector3 position);
+
     private EventBus? _events;
 
     public int GibsRelayed { get; private set; }
@@ -32,6 +35,7 @@ public partial class CombatEventRelay : Node
         _events.Subscribe<EnemyKilled>(OnKilled);
         _events.Subscribe<Bulwark.Sim.Combat.MechDamaged>(OnMechDamaged);
         _events.Subscribe<Bulwark.Sim.Projectiles.EnemyProjectileImpact>(OnGlob);
+        _events.Subscribe<Bulwark.Sim.Combat.PlayerDowned>(OnDowned);
     }
 
     public override void _ExitTree()
@@ -40,7 +44,10 @@ public partial class CombatEventRelay : Node
         _events?.Unsubscribe<EnemyKilled>(OnKilled);
         _events?.Unsubscribe<Bulwark.Sim.Combat.MechDamaged>(OnMechDamaged);
         _events?.Unsubscribe<Bulwark.Sim.Projectiles.EnemyProjectileImpact>(OnGlob);
+        _events?.Unsubscribe<Bulwark.Sim.Combat.PlayerDowned>(OnDowned);
     }
+
+    private void OnDowned(in Bulwark.Sim.Combat.PlayerDowned e) => EmitSignal(SignalName.MechDowned, e.Position);
 
     private void OnGibbed(in CorpseGibbed e)
     {

@@ -24,6 +24,9 @@ func current_warnings() -> PackedStringArray:
 	if not mech.IsLaunched():
 		list.append("NO LAUNCH")
 		return list
+	if mech.IsMechDowned():
+		list.append("DOWNED")
+		return list
 	if mech.IsKnockedDown():
 		list.append("KNOCKED DOWN")
 		if mech.CanGetUpEarly():
@@ -47,7 +50,7 @@ func _draw() -> void:
 	var vp := get_viewport_rect().size
 	var y := vp.y * 0.68
 	for w in list:
-		var color := HudStyle.RED if w in ["REDLINE", "NO LAUNCH", "KNOCKED DOWN"] else HudStyle.AMBER
+		var color := HudStyle.RED if w in ["REDLINE", "NO LAUNCH", "KNOCKED DOWN", "DOWNED"] else HudStyle.AMBER
 		if w == "GET UP: SPACE":
 			color = HudStyle.CYAN
 		HudStyle.draw_text(self, Vector2(0, y), w, HudStyle.FONT_MED, color, HORIZONTAL_ALIGNMENT_CENTER, vp.x)
