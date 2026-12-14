@@ -164,6 +164,15 @@ public partial class Bootstrap : Node
         Debug.AddProvider("Points", "earned by p1", () => points.EarnedBy(PeerIds.Host));
         Debug.AddProvider("Points", "earned by turret", () => points.EarnedBy(FobSim.OwnerId));
 
+        // Build grid (F3.3): placement validation for BuildRequests; placeholder structures until F3.4.
+        var build = new BuildService(world, flow, Events, catalog.BuildBuildableTable(), catalog.BuildRules)
+        {
+            Points = points, Enemies = enemies, Targets = aggro,
+        };
+        Services.Register(build);
+        BuildCommands.Register(dispatcher, build, OS.IsDebugBuild());
+        Debug.AddProvider("Build", "structures", () => build.Grid?.Structures.Count ?? 0);
+
         // FOB (F3.1): HP, built-in turret; enemies attack it as an aggro target.
         var fobStats = catalog.TryGet<FobDef>("fob.default", out var fobDef) ? fobDef.ToStats() : FobStats.Default;
         var fob = new FobSim(world, Events, fobStats)
@@ -225,7 +234,111 @@ public partial class Bootstrap : Node
         if (Services.TryGet(out MissionFailWatcher? m)) m.Reset();
         if (Services.TryGet(out FobSim? f)) f.Reset();
         if (Services.TryGet(out TeamPoints? p)) p.Reset(p.Rules.StartingPoints);
+        if (Services.TryGet(out BuildService? b)) b.Reset();
     }
+
+    // Build mode for the GDScript UI (F3.3; Command View's build UI replaces it in F4.3).
+
+    /// <summary>True while the local pilot is in build mode: <c>LocalMechInput</c> stops sending fire/reload.</summary>
+    public static bool BuildModeActive { get; set; }
+
+    public void SetBuildModeActive(bool active) => BuildModeActive = active;
+
+    public bool IsBuildModeActive() => BuildModeActive;
+
+    public int GetBuildableCount() => Services.TryGet(out BuildService? b) ? b.Buildables.Count : 0;
+
+    /// <summary>{id, name, size_x, size_z, cost, height} for buildable <paramref name="index"/>.</summary>
+    public Godot.Collections.Dictionary GetBuildableInfo(int index)
+    {
+        var d = new Godot.Collections.Dictionary();
+        if (!Services.TryGet(out BuildService? b) || index < 0 || index >= b.Buildables.Count) return d;
+        var s = b.Buildables[index];
+        d["id"] = s.Id;
+        d["name"] = s.DisplayName;
+        d["size_x"] = s.FootprintX;
+        d["size_z"] = s.FootprintZ;
+        d["cost"] = s.Cost;
+        d["height"] = s.Height;
+        return d;
+    }
+
+    /// <summary>Where a ray from <paramref name="from"/> along <paramref name="dir"/> meets the terrain (within 600 m), or null.</summary>
+    public Variant RaycastTerrain(Vector3 from, Vector3 dir)
+    {
+        if (!Services.TryGet(out SimWorld? w) || w.HeightField is not { } hf || dir.LengthSquared() < 1e-8f) return default;
+        var to = from + dir.Normalized() * 600f;
+        return hf.IntersectSegment(from, to, out float t) ? from + (to - from) * t : default;
+    }
+
+    /// <summary>
+    /// Placement preview at <paramref name="point"/>: {valid, reason, cx, cy, cz, size_i, size_j, anchor_i, anchor_j,
+    /// cost, cell}. The same checks the host runs on the <see cref="BuildRequest"/>.
+    /// </summary>
+    public Godot.Collections.Dictionary PreviewBuild(int index, Vector3 point, int rotation)
+    {
+        var d = new Godot.Collections.Dictionary();
+        if (!Services.TryGet(out BuildService? b) || b.Grid is not { } grid) { d["valid"] = false; d["reason"] = "No build grid"; return d; }
+        var r = b.Preview(index, point, rotation & 3);
+        d["valid"] = r.Ok;
+        d["reason"] = ReasonText(r.Reason);
+        d["cx"] = r.Centre.X;
+        d["cy"] = r.Centre.Y;
+        d["cz"] = r.Centre.Z;
+        d["size_i"] = r.SizeI;
+        d["size_j"] = r.SizeJ;
+        d["anchor_i"] = r.AnchorI;
+        d["anchor_j"] = r.AnchorJ;
+        d["cost"] = index >= 0 && index < b.Buildables.Count ? b.Buildables[index].Cost : 0;
+        d["cell"] = grid.Grid.CellSize;
+        return d;
+    }
+
+    public static string ReasonText(PlacementReason r) => r switch
+    {
+        PlacementReason.Ok => "",
+        PlacementReason.OutOfBounds => "Out of bounds",
+        PlacementReason.OutsideZone => "Outside build zone",
+        PlacementReason.Blocked => "Blocked",
+        PlacementReason.Overlap => "Overlaps a structure",
+        PlacementReason.TooSteep => "Too steep",
+        PlacementReason.Uneven => "Uneven ground",
+        PlacementReason.Occupied => "Occupied",
+        PlacementReason.NotEnoughPoints => "Not enough points",
+        _ => r.ToString(),
+    };
+
+    /// <summary>Zone-cell centres within <paramref name="radius"/> of <paramref name="point"/>, as [x, y, z] rows (grid draw).</summary>
+    public Godot.Collections.Array GetZoneCellsNear(Vector3 point, float radius)
+    {
+        var rows = new Godot.Collections.Array();
+        if (!Services.TryGet(out BuildService? b) || b.Grid is not { } grid || !Services.TryGet(out SimWorld? w) || w.HeightField is not { } hf) return rows;
+        var g = grid.Grid;
+        int i0 = g.ColumnOf(point.X - radius), i1 = g.ColumnOf(point.X + radius);
+        int j0 = g.RowOf(point.Z - radius), j1 = g.RowOf(point.Z + radius);
+        for (int j = j0; j <= j1; j++)
+            for (int i = i0; i <= i1; i++)
+            {
+                if (!grid.ZoneMask[g.Index(i, j)]) continue;
+                float x = g.CenterX(i), z = g.CenterZ(j);
+                if ((x - point.X) * (x - point.X) + (z - point.Z) * (z - point.Z) > radius * radius) continue;
+                rows.Add(new Godot.Collections.Array { x, hf.Sample(x, z), z });
+            }
+        return rows;
+    }
+
+    public void SendBuildRequest(int index, int anchorI, int anchorJ, int rotation) =>
+        Services.Get<CommandSender>().Send(new BuildRequest
+        {
+            TypeIndex = (ushort)Math.Clamp(index, 0, ushort.MaxValue),
+            AnchorI = (ushort)Math.Clamp(anchorI, 0, ushort.MaxValue),
+            AnchorJ = (ushort)Math.Clamp(anchorJ, 0, ushort.MaxValue),
+            Rotation = (byte)(rotation & 3),
+        });
+
+    /// <summary>X in build mode (debug): removes the structure under <paramref name="point"/>.</summary>
+    public void SendDebugRemoveStructure(Vector3 point) =>
+        Services.Get<CommandSender>().Send(new DebugRemoveStructureCommand { X = point.X, Z = point.Z });
 
     // Team points for the GDScript HUD (F3.2).
 

@@ -35,6 +35,18 @@ public sealed class SimWorld
 
     public void SetFlowField(Bulwark.Sim.Flow.FlowFieldSnapshot? flow) => Flow = flow;
 
+    /// <summary>Build zones (F3.3, GDD §6.2): axis-aligned XZ rectangles from the level's markers.</summary>
+    public Rect2[] BuildZones { get; private set; } = System.Array.Empty<Rect2>();
+
+    /// <summary>Bumped whenever <see cref="BuildZones"/> changes.</summary>
+    public int BuildZonesVersion { get; private set; }
+
+    public void SetBuildZones(Rect2[]? zones)
+    {
+        BuildZones = zones ?? System.Array.Empty<Rect2>();
+        BuildZonesVersion++;
+    }
+
     /// <summary>Bumped on every map change.</summary>
     public int Version { get; private set; }
 
@@ -57,6 +69,7 @@ public sealed class SimWorld
     {
         SetMap(null, null);
         SetObjectives(null, 0f, null);
+        SetBuildZones(null);
         Flow = null;
     }
 }

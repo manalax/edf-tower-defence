@@ -37,6 +37,9 @@ public partial class MapRuntime : Node
         CollectMarkers(parent, ref goal, spawns);
         if (goal is null) GD.PushWarning($"MapRuntime '{GetPath()}': no node in group 'fob'; enemies will idle.");
         _world.SetObjectives(goal, GoalRadius, spawns.ToArray());
+        var zones = new List<Rect2>();
+        CollectBuildZones(parent, zones);
+        _world.SetBuildZones(zones.ToArray());
 
         // Ground flow field (F2.3): rasterize static collision into the cost field at load; solve on a worker.
         if (hf is not null && goal is { } g && Bootstrap.Services.TryGet(out FlowFieldService? flow))
@@ -85,6 +88,18 @@ public partial class MapRuntime : Node
             if (n3.IsInGroup("spawn_points")) spawns.Add(n3.GlobalPosition);
         }
         foreach (var child in node.GetChildren()) CollectMarkers(child, ref goal, spawns);
+    }
+
+    /// <summary>Build zones (F3.3): nodes in group <c>build_zones</c>, centred on the node, size from <c>meta size</c> (XZ, m).</summary>
+    private static void CollectBuildZones(Node node, List<Rect2> zones)
+    {
+        if (node is Node3D n3 && n3.IsInGroup("build_zones") && n3.HasMeta("size"))
+        {
+            var size = n3.GetMeta("size").AsVector2();
+            var p = n3.GlobalPosition;
+            zones.Add(new Rect2(p.X - size.X * 0.5f, p.Z - size.Y * 0.5f, size));
+        }
+        foreach (var child in node.GetChildren()) CollectBuildZones(child, zones);
     }
 
     /// <summary>World boxes around every collision shape of static bodies on the static_world layer.</summary>

@@ -194,6 +194,7 @@ A squad belongs to the player who bought it, and only its owner can order it. Th
 - Maps define **build zones** (areas in the level). Emplacements can be placed **anywhere inside a build zone**, snapped to the build grid (**2 m**, matching the flow-field cell size, §9).
 - Each emplacement has a footprint in grid cells (e.g. turret 2×2, barricade 1×4).
 - Rules: no overlap with other emplacements, terrain slope within the limit, and not on a player, squad or enemy (blocked while occupied).
+- Numbers *(tune, `data/rules/build_rules.tres`)*: every footprint cell ≤ 15° slope and ≤ 1.5 m height difference under the footprint; the emplacement rests at the average height. Footprints rotate in 90° steps. Mechs and live enemies on the footprint block it; corpses don't. Cells next to static props and the FOB are blocked.
 - **Sealing is allowed.** Barricades can fully block routes. Enemies will then **attack blockers** (§6.5).
 - **Sell:** refunds 50% *(tune)* of total spent (75% during prep phase).
 - **Upgrade:** each emplacement has tiers **I → II → III**, which increase range, damage and HP.
@@ -463,6 +464,8 @@ Agreed with the owner during the design interview (2026-12-10):
 - FOB (F3.1): enemies attack the FOB as an aggro target (melee on the walls, ranged from range), replacing the crowd-at-the-ring stop-gap; FOB HP 20,000, 0 armour; the built-in turret is a light autocannon with 3,000 HP and its own Turret target kind that no current enemy lists (splash and stray hits still count), dead until mission end once destroyed; FOB destroyed → explosion, 3 s beat, fail screen "FOB destroyed"; HUD FOB bar + turret icon + FOB UNDER ATTACK alert and direction arc. Agreed 2026-12-13.
 
 - Team points (F3.2): scale in tens (Skitter 5, Spitter 10, start 500); `EconomyRules` = starting points, kill-point multiplier, sell refund 0.75 (no player-count scaling); per-source earnings tracked; HUD PTS counter + "+N" popups for your own kills only; debug F12 +1,000. Agreed 2026-12-14.
+
+- Build grid (F3.3): until Command View's build UI (F4.3) a temporary in-mech build mode (B toggles, R rotates, 1/2 pick, LMB places, X removes in debug) with unlimited range; accepted requests create placeholder structures that occupy cells and spend points (F3.4 makes them real emplacements); test footprints 2×2 turret (300) and 1×4 barricade (100); slope ≤ 15° and ≤ 1.5 m spread; mechs and enemies block placement as written, corpses don't; build zones always show a faint outline, the grid lights up near the ghost. Agreed 2026-12-15.
 
 ## 18. Open Questions
 Add questions here instead of deciding them silently. Remove them once the owner answers (and add the answer to §17).

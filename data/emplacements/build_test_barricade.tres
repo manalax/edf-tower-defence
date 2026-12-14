@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="BuildableDef" format=3]
+
+[ext_resource type="Script" path="res://src/Data/BuildableDef.cs" id="1_build"]
+
+[resource]
+script = ExtResource("1_build")
+Id = "build.test_barricade"
+DisplayName = "Test barricade (1x4)"
+FootprintX = 1
+FootprintZ = 4
+Cost = 100
+Height = 2.0
