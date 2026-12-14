@@ -64,7 +64,8 @@ public class WeaponsPassTest
         AssertThat(mech.GetAmmo(1)).IsEqual(150 - (int)fired);
 
         Aim(mech, ahead, reload: true);
-        await PhysicsFrames(root, 2);
+        // Applied on the next 30 Hz sim tick; under load two physics frames can pass without one.
+        for (int i = 0; i < 10 && !mech.IsReloading(1); i++) await PhysicsFrames(root, 1);
         Aim(mech, ahead);
         AssertThat(mech.IsReloading(1)).IsTrue();
         await PhysicsFrames(root, (int)(3.6f * Engine.PhysicsTicksPerSecond));

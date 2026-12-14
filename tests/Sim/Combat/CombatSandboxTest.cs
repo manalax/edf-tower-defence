@@ -50,6 +50,9 @@ public class CombatSandboxTest
             enemies.Clear();
             corpses.Clear();
             kills.Reset();
+            var points = Bootstrap.Services.Get<Bulwark.Sim.Td.TeamPoints>();
+            points.Reset(500);
+            int maxPopups = 0;
             var forward = Basis.FromEuler(new Vector3(0, mech.BodyYaw, 0)) * Vector3.Forward;
             var centre = mech.GlobalPosition + forward * 35f;
             enemies.SpawnBurst(enemies.Types.TypeIdOf("enemy.skitter"), centre, 60, 7f);
@@ -70,6 +73,11 @@ public class CombatSandboxTest
                     }
                     if (best >= 0) Aim(mech, enemies.Position[best], fireLeft: true);
                 }
+                if (f % 20 == 0)
+                {
+                    var st = (Godot.Collections.Dictionary)root.GetNode("Hud").Call("get_state");
+                    maxPopups = Math.Max(maxPopups, st["point_popups"].AsInt32());
+                }
                 await PhysicsFrames(root, 1);
             }
             Aim(mech, centre, fireLeft: false);
@@ -82,6 +90,12 @@ public class CombatSandboxTest
             AssertThat(boot.GetKills()).IsEqual(kills.Total);
             var hud = (Godot.Collections.Dictionary)root.GetNode("Hud").Call("get_state");
             AssertThat(hud["kills_text"].AsString()).IsEqual(kills.Total.ToString());
+
+            // Team points (F3.2): every kill paid 5 into the shared pool, the HUD shows it, own kills popped up.
+            AssertThat(points.Balance).IsEqual(500 + 5 * kills.Total);
+            AssertThat(points.EarnedBy(mech.PeerId)).IsEqual(5L * kills.Total);
+            AssertThat(hud["points_text"].AsString()).IsEqual(points.Balance.ToString());
+            AssertThat(maxPopups).IsGreater(0);
 
             // Bodies lie on the terrain (or on each other), never below it.
             AssertThat(corpses.Count).IsGreater(20);

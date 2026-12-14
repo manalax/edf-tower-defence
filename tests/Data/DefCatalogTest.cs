@@ -28,6 +28,12 @@ public class DefCatalogTest
         AssertThat(catalog.All<LegsDef>().Count()).IsEqual(2);
         AssertThat(catalog.All<BodyDef>().Count()).IsEqual(1);
         AssertThat(catalog.All<WeaponDef>().Count()).IsEqual(4);
+        // Economy (F3.2).
+        AssertThat(catalog.TryGet<DefBase>(DefCatalog.EconomyRulesId, out _)).IsTrue();
+        AssertThat(catalog.EconomyRules.StartingPoints).IsEqual(500);
+        AssertThat(catalog.EconomyRules.SellRefundFraction).IsEqual(0.75f);
+        AssertThat(catalog.Get<EnemyDef>("enemy.skitter").KillPoints).IsEqual(5);
+        AssertThat(catalog.Get<EnemyDef>("enemy.spitter").KillPoints).IsEqual(10);
     }
 
     [TestCase]

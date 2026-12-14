@@ -204,6 +204,7 @@ A squad belongs to the player who bought it, and only its owner can order it. Th
 - Each mission sets **starting points**. Bonus objectives can award lump sums.
 - Points are spent on emplacements, upgrades and NPC squads by players with the right privilege.
 - Points do **not** carry over between missions. Credits (§11) are separate.
+- Scale *(tune, `data/rules/economy_rules.tres`)*: starting points 500 (until missions set their own), kill points Skitter 5 / Spitter 10, a global kill-point multiplier (1.0), and 75% of the price back when selling an emplacement. Points earned are also tracked per source (each player, the FOB turret, later emplacements and squads) for the debrief.
 
 ### 6.4 Emplacements (1.0 set, ~8)
 | Emplacement | Role | Notes |
@@ -380,7 +381,7 @@ Granted by completing particular bonus objectives (§10.2). Secret items are sho
 - **Top-left:** AP bar, energy bar (with redline), knockdown/stability meter (gauge with a tick at the smallest hit that counts; `STABLE` while immune). Centre-low: `KNOCKED DOWN`, then `GET UP: SPACE` once an early get-up is allowed.
 - **Bottom-right:** weapon slots (ammo/magazine/reload, energy cost).
 - **Top-right:** minimap with radar range. Shows enemies, allies, pings, FOB.
-- **Top-centre:** wave counter, timer, team points, FOB HP (bar under the kill counter, amber below 50%, red below 25%, with a turret status icon). While the FOB takes damage: a flashing `FOB UNDER ATTACK` warning and an amber arc pointing toward it.
+- **Top-centre:** wave counter, timer, team points (`PTS`, flashing amber on change; your own kills float a "+N" over the body, merged when many die together), FOB HP (bar under the kill counter, amber below 50%, red below 25%, with a turret status icon). While the FOB takes damage: a flashing `FOB UNDER ATTACK` warning and an amber arc pointing toward it.
 - Ally markers: player names with AP bars. Downed allies get a revive marker.
 - Damage direction indicators (red arcs around the crosshair toward recent attackers, 1 s fade) and a red screen-edge vignette scaled by recent damage. An incoming-projectile warning when a large projectile is about to hit.
 
@@ -460,6 +461,8 @@ Agreed with the owner during the design interview (2026-12-10):
 - Downed (F2.9): Downed mechs collapse via the knockdown tumble body and stay down, dark with the visor off; enemies ignore them and hits stop landing. The fail rule is written for co-op already (every player Downed at once); a 3 s beat before the fail, which a revive (debug repair for now) cancels; then the world freezes and the fail screen offers a restart (Enter / A). Debug keys F10 (self-down) and F11 (full repair, cancels the fail only during the beat). Agreed 2026-12-13.
 
 - FOB (F3.1): enemies attack the FOB as an aggro target (melee on the walls, ranged from range), replacing the crowd-at-the-ring stop-gap; FOB HP 20,000, 0 armour; the built-in turret is a light autocannon with 3,000 HP and its own Turret target kind that no current enemy lists (splash and stray hits still count), dead until mission end once destroyed; FOB destroyed → explosion, 3 s beat, fail screen "FOB destroyed"; HUD FOB bar + turret icon + FOB UNDER ATTACK alert and direction arc. Agreed 2026-12-13.
+
+- Team points (F3.2): scale in tens (Skitter 5, Spitter 10, start 500); `EconomyRules` = starting points, kill-point multiplier, sell refund 0.75 (no player-count scaling); per-source earnings tracked; HUD PTS counter + "+N" popups for your own kills only; debug F12 +1,000. Agreed 2026-12-14.
 
 ## 18. Open Questions
 Add questions here instead of deciding them silently. Remove them once the owner answers (and add the answer to §17).

@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="EconomyRulesDef" format=3]
+
+[ext_resource type="Script" path="res://src/Data/EconomyRulesDef.cs" id="1_rules"]
+
+[resource]
+script = ExtResource("1_rules")
+Id = "rules.economy"
+DisplayName = "Economy rules"
+StartingPoints = 500
+KillPointsMultiplier = 1.0
+SellRefundFraction = 0.75

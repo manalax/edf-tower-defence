@@ -1,5 +1,5 @@
 ## Sandbox swarm debug keys (F2.1, debug builds only): F6 spawns 100 Skitters at the map spawn point,
-## Shift+F6 spawns 500, F7 removes all enemies, F8 toggles the flow-field test wall (F2.3), F9 / Shift+F9 spawn 50 / 200 Spitters (F2.7), F10 downs the local mech and F11 fully repairs it (F2.9). Sends a debug command through the C# command pipeline
+## Shift+F6 spawns 500, F7 removes all enemies, F8 toggles the flow-field test wall (F2.3), F9 / Shift+F9 spawn 50 / 200 Spitters (F2.7), F10 downs the local mech and F11 fully repairs it (F2.9), F12 adds 1,000 team points (F3.2). Sends a debug command through the C# command pipeline
 ## (Bootstrap.SendDebugSwarm); it never touches the sim directly.
 extends Node
 
@@ -35,6 +35,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		KEY_F11:
 			_bootstrap.SendDebugMech(2)  # full repair
+			get_viewport().set_input_as_handled()
+		KEY_F12:
+			_bootstrap.SendDebugPoints()  # +1,000 team points (F3.2)
 			get_viewport().set_input_as_handled()
 		KEY_F8:
 			_bootstrap.SendDebugFlowWall()

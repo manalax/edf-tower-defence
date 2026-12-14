@@ -153,6 +153,17 @@ public partial class Bootstrap : Node
         Debug.AddProvider("Projectiles", "impacts total", () => playerProjectiles.System.TotalImpacts);
         Debug.AddProvider("Projectiles", "sim ms", () => playerProjectiles.System.LastTickMs, "0.000");
 
+        // Team points (F3.2): shared pool fed by every kill.
+        var points = new TeamPoints(Events, enemyTypes, catalog.EconomyRules);
+        Services.Register(points);
+        Services.Register(new PointsFeed(Events));
+        PointsCommands.Register(dispatcher, points, OS.IsDebugBuild());
+        Debug.AddProvider("Points", "balance", () => points.Balance);
+        Debug.AddProvider("Points", "earned", () => points.TotalEarned);
+        Debug.AddProvider("Points", "spent", () => points.TotalSpent);
+        Debug.AddProvider("Points", "earned by p1", () => points.EarnedBy(PeerIds.Host));
+        Debug.AddProvider("Points", "earned by turret", () => points.EarnedBy(FobSim.OwnerId));
+
         // FOB (F3.1): HP, built-in turret; enemies attack it as an aggro target.
         var fobStats = catalog.TryGet<FobDef>("fob.default", out var fobDef) ? fobDef.ToStats() : FobStats.Default;
         var fob = new FobSim(world, Events, fobStats)
@@ -213,7 +224,31 @@ public partial class Bootstrap : Node
         if (Services.TryGet(out KillStats? k)) k.Reset();
         if (Services.TryGet(out MissionFailWatcher? m)) m.Reset();
         if (Services.TryGet(out FobSim? f)) f.Reset();
+        if (Services.TryGet(out TeamPoints? p)) p.Reset(p.Rules.StartingPoints);
     }
+
+    // Team points for the GDScript HUD (F3.2).
+
+    public int GetPoints() => Services.TryGet(out TeamPoints? p) ? p.Balance : 0;
+
+    /// <summary>Milliseconds since the team pool last changed (−1 = never).</summary>
+    public double GetMsSincePointsChanged() =>
+        Services.TryGet(out PointsFeed? f) && f.LastChange != 0 ? System.Diagnostics.Stopwatch.GetElapsedTime(f.LastChange).TotalMilliseconds : -1.0;
+
+    /// <summary>The peer's own kill awards in the last <paramref name="maxAgeMs"/>: [x, y, z, amount, age_ms] rows, newest first.</summary>
+    public Godot.Collections.Array GetRecentOwnPointGains(int peerId, double maxAgeMs)
+    {
+        var rows = new Godot.Collections.Array();
+        if (!Services.TryGet(out PointsFeed? feed)) return rows;
+        Span<(Vector3 Position, int Amount, double AgeMs)> buf = stackalloc (Vector3, int, double)[32];
+        int n = feed.Recent(peerId, maxAgeMs, buf);
+        for (int i = 0; i < n; i++)
+            rows.Add(new Godot.Collections.Array { buf[i].Position.X, buf[i].Position.Y, buf[i].Position.Z, buf[i].Amount, buf[i].AgeMs });
+        return rows;
+    }
+
+    /// <summary>F12 (debug): +1,000 team points through a <see cref="DebugPointsCommand"/>.</summary>
+    public void SendDebugPoints() => Services.Get<CommandSender>().Send(new DebugPointsCommand { Amount = 1000 });
 
     // FOB state for the GDScript HUD (F3.1).
 

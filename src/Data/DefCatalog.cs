@@ -14,6 +14,7 @@ public sealed class DefCatalog
 {
     public const string MechRulesId = "rules.mech";
     public const string CombatRulesId = "rules.combat";
+    public const string EconomyRulesId = "rules.economy";
 
     public static readonly string[] DefaultFolders =
     {
@@ -100,6 +101,10 @@ public sealed class DefCatalog
     /// <summary>Combat rules (F2.5), or the defaults if the content has none.</summary>
     public Bulwark.Sim.Combat.CombatRules CombatRules =>
         TryGet<CombatRulesDef>(CombatRulesId, out var def) ? def.ToRules() : Bulwark.Sim.Combat.CombatRules.Default;
+
+    /// <summary>Economy rules (F3.2), or the defaults if the content has none.</summary>
+    public Bulwark.Sim.Td.EconomyRules EconomyRules =>
+        TryGet<EconomyRulesDef>(EconomyRulesId, out var def) ? def.ToRules() : Bulwark.Sim.Td.EconomyRules.Default;
 
     /// <summary>Builds a mech from part IDs. Throws <see cref="KeyNotFoundException"/> for unknown IDs.</summary>
     public MechAssembly Assemble(MechLoadout loadout)

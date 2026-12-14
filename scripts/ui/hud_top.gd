@@ -1,5 +1,5 @@
-## Top-centre HUD (F2.5, GDD §14): kill counter, and the FOB HP bar with the turret's status (F3.1). The rest
-## of the strip is reserved for the wave counter, timer and team points (F3.2). Presentation only: reads Bootstrap.
+## Top-centre HUD (F2.5, GDD §14): kill counter, team points (F3.2, flashing on change) and the FOB HP bar with
+## the turret's status (F3.1). The wave counter and timer join in F5.5. Presentation only: reads Bootstrap.
 extends Control
 
 const PANEL := Vector2(220, 52)
@@ -28,13 +28,26 @@ func _draw() -> void:
 	if mech == null or _bootstrap == null:
 		return
 	var kills: int = _bootstrap.GetKills()
-	var k := Rect2(Vector2((FOB_PANEL.x - PANEL.x) * 0.5, 0), PANEL)
+	var half_w := (FOB_PANEL.x - 8.0) * 0.5
+	var k := Rect2(Vector2.ZERO, Vector2(half_w, PANEL.y))
 	draw_rect(k, HudStyle.BACKING)
 	HudStyle.draw_corners(self, k, 10.0, HudStyle.CYAN_DIM, HudStyle.LINE_THIN)
-	HudStyle.draw_text(self, k.position + Vector2(16, 33), "KILLS", HudStyle.FONT_SMALL, HudStyle.CYAN_DIM)
+	HudStyle.draw_text(self, k.position + Vector2(12, 33), "KILLS", HudStyle.FONT_SMALL, HudStyle.CYAN_DIM)
 	var text := "%d" % kills
-	HudStyle.draw_text(self, k.position + Vector2(0, 38), text, HudStyle.FONT_BIG - 8, HudStyle.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, PANEL.x - 16)
+	HudStyle.draw_text(self, k.position + Vector2(0, 38), text, HudStyle.FONT_BIG - 12, HudStyle.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, half_w - 12)
 	state["kills_text"] = text
+
+	# Team points: amber for 0.4 s after a change.
+	var points: int = _bootstrap.GetPoints()
+	var since: float = _bootstrap.GetMsSincePointsChanged()
+	var p_col := HudStyle.AMBER if since >= 0.0 and since < 400.0 else HudStyle.WHITE
+	var pr := Rect2(Vector2(half_w + 8.0, 0), Vector2(half_w, PANEL.y))
+	draw_rect(pr, HudStyle.BACKING)
+	HudStyle.draw_corners(self, pr, 10.0, HudStyle.CYAN_DIM, HudStyle.LINE_THIN)
+	HudStyle.draw_text(self, pr.position + Vector2(12, 33), "PTS", HudStyle.FONT_SMALL, HudStyle.CYAN_DIM)
+	var points_text := "%d" % points
+	HudStyle.draw_text(self, pr.position + Vector2(0, 38), points_text, HudStyle.FONT_BIG - 12, p_col, HORIZONTAL_ALIGNMENT_RIGHT, half_w - 12)
+	state["points_text"] = points_text
 
 	# FOB HP (amber below 50%, red below 25%) + turret status tick.
 	var fob_max: float = _bootstrap.GetFobMaxHp()
