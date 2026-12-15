@@ -72,6 +72,7 @@ public partial class LocalMechInput : Node, ISimTickable
 
     public override void _UnhandledInput(InputEvent @event)
     {
+        if (Bootstrap.CommandViewActive) return; // F4.1: Command View owns the mouse and keys
         switch (@event)
         {
             case InputEventMouseMotion motion when Input.MouseMode == Input.MouseModeEnum.Captured:
@@ -100,7 +101,7 @@ public partial class LocalMechInput : Node, ISimTickable
         if (_suppressMouseFire && !Input.IsMouseButtonPressed(MouseButton.Left) && !Input.IsMouseButtonPressed(MouseButton.Right))
             _suppressMouseFire = false;
 
-        var stick = Input.GetVector("look_left", "look_right", "look_up", "look_down");
+        var stick = Bootstrap.CommandViewActive ? Vector2.Zero : Input.GetVector("look_left", "look_right", "look_up", "look_down");
         if (stick != Vector2.Zero)
         {
             // Squared response curve: fine aim near the centre, full speed at the edge.
@@ -123,6 +124,15 @@ public partial class LocalMechInput : Node, ISimTickable
     /// <summary>Builds the command for this tick from current device state and clears latched presses.</summary>
     public PlayerInputCommand SampleCommand(long tick)
     {
+        if (Bootstrap.CommandViewActive)
+        {
+            // F4.1: the pilot is in Command View; until Hold mode (F4.2) the mech stands still and holds fire.
+            _jumpLatched = _quickBoostLatched = _cycleLockLatched = _fireShoulderLatched = _reloadLatched = false;
+            return new PlayerInputCommand
+            {
+                ClientTick = (uint)tick, AimYaw = Aim.Yaw, AimPitch = Aim.Pitch, AimPoint = AimPoint ?? FallbackAimPoint(),
+            };
+        }
         var move = Input.GetVector("move_left", "move_right", "move_forward", "move_back");
         bool fireRight = Input.IsActionPressed("fire_right") && !(_suppressMouseFire && Input.IsMouseButtonPressed(MouseButton.Right));
         bool fireLeft = Input.IsActionPressed("fire_left") && !(_suppressMouseFire && Input.IsMouseButtonPressed(MouseButton.Left));

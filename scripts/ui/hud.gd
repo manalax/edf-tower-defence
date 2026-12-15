@@ -42,6 +42,10 @@ func _process(_delta: float) -> void:
 	for panel in [_center, _status, _weapons, _warnings, _top, _damage, _popups]:
 		panel.mech = mech
 	visible = mech != null
+	# Command View (F4.1) keeps only the top strip; its own HUD shows AP, markers and the compass.
+	var cv: bool = _bootstrap != null and _bootstrap.IsCommandViewActive()
+	for panel in [_center, _status, _weapons, _warnings, _damage, _popups]:
+		panel.visible = not cv
 
 
 ## Everything the HUD is currently showing, for tests and debugging (no game logic).

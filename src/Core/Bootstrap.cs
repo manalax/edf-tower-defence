@@ -253,6 +253,42 @@ public partial class Bootstrap : Node
 
     // Build mode for the GDScript UI (F3.3; Command View's build UI replaces it in F4.3).
 
+    // Command View (F4.1): presentation-only tactical view; while active, LocalMechInput sends neutral commands.
+
+    public static bool CommandViewActive { get; set; }
+
+    public void SetCommandViewActive(bool active) => CommandViewActive = active;
+
+    public bool IsCommandViewActive() => CommandViewActive;
+
+    /// <summary>Terrain height at (x, z), or 0 without a map.</summary>
+    public float SampleHeight(float x, float z) => Services.TryGet(out SimWorld? w) && w.HeightField is { } hf ? hf.Sample(x, z) : 0f;
+
+    /// <summary>Map XZ bounds [min_x, min_z, max_x, max_z] from the heightfield.</summary>
+    public Godot.Collections.Array GetMapBounds()
+    {
+        if (!Services.TryGet(out SimWorld? w) || w.HeightField is not { } hf) return new Godot.Collections.Array { -150f, -150f, 150f, 150f };
+        return new Godot.Collections.Array { hf.OriginX, hf.OriginZ, hf.OriginX + hf.Spacing * (hf.Width - 1), hf.OriginZ + hf.Spacing * (hf.Depth - 1) };
+    }
+
+    /// <summary>Player mechs for map markers: [peer, position, ap, max_ap, downed] rows.</summary>
+    public Godot.Collections.Array GetPlayerMarkers()
+    {
+        var rows = new Godot.Collections.Array();
+        if (!Services.TryGet(out MechRegistry? reg)) return rows;
+        foreach (var m in reg.All)
+            if (m is MechController mc && GodotObject.IsInstanceValid(mc))
+                rows.Add(new Godot.Collections.Array { mc.PeerId, mc.GlobalPosition, mc.GetAP(), mc.GetMaxAP(), mc.IsMechDowned() });
+        return rows;
+    }
+
+    public Godot.Collections.Array GetSpawnPoints()
+    {
+        var rows = new Godot.Collections.Array();
+        if (Services.TryGet(out SimWorld? w)) foreach (var p in w.SpawnPoints) rows.Add(p);
+        return rows;
+    }
+
     /// <summary>True while the local pilot is in build mode: <c>LocalMechInput</c> stops sending fire/reload.</summary>
     public static bool BuildModeActive { get; set; }
 

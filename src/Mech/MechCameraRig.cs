@@ -82,7 +82,7 @@ public partial class MechCameraRig : Node3D
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (@event.IsActionPressed("camera_toggle"))
+        if (@event.IsActionPressed("camera_toggle") && !Bulwark.Core.Bootstrap.CommandViewActive)
         {
             Toggle();
             GetViewport().SetInputAsHandled();

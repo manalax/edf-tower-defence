@@ -29,6 +29,8 @@ var ACTIONS := {
 	"lock_cycle": [[KEY_TAB], [JOY_BUTTON_RIGHT_STICK], []],
 	"fire_shoulder": [[KEY_F], [JOY_BUTTON_RIGHT_SHOULDER], []],
 	"reload": [[KEY_R], [JOY_BUTTON_X], []],
+	# GDD §5 / F4.1: Command View toggle.
+	"command_view": [[KEY_M], [JOY_BUTTON_DPAD_UP], []],
 }
 
 

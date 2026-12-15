@@ -95,10 +95,12 @@ Strategy: **single-player vertical slice first**, built on the host-authoritativ
 - [x] **F3.5 Blockers in the flow field.** Emplacement footprints write breach cost. Recompute on change. `AttackBlocker` enemy state.
   - AC: a short wall funnels enemies. A full seal makes enemies attack the wall. Breaching re-opens the route.
   - 2026-12-15: `EmplacementDef.BreachCost` (Barricade 40 m/cell, Autocannon 400 m/cell: walked around), `IBlockerLookup` (`EmplacementSim.TargetIdAt`), `EnemySim` AttackBlocker probe on decision slices (melee: the cell past the body along the flow; ranged: march to fire range) + `OnBlocker` (no leash), Skitter/Spitter priorities back to Player, Squad, Fob. Tests: `BlockerRoutingTest` (half wall funnels, full seal breached by bites and Spitter shelling, breach reopens the route, turrets walked around, costs in the field), `EmplacementSimTest`. Benches: enemy_sim 2.0–2.1 ms (this session's hash rebuild also ~2× slower than the last run: machine state), combat enemy 2.03 / projectile 0.62 / corpse 0.47 ms.
-- [ ] **F3.6 Mid-tier emplacements.** Incinerator, Mortar Pit, Cryo/EMP Field, Mine Cluster.
+- [ ] **F3.6 Mid-tier emplacements.** *(Skipped for now: owner, 2026-12-15.)* Incinerator, Mortar Pit, Cryo/EMP Field, Mine Cluster.
 
 ## M4 — Command View & Squads
-- [ ] **F4.1 Command View camera & overlay.** Top-down camera, pan/zoom/rotate, map overlays (FOB, zones, emplacements + ranges, enemy heatmap/icons, route preview).
+- [x] **F4.1 Command View camera & overlay.** Top-down camera, pan/zoom/rotate, map overlays (FOB, zones, emplacements + ranges, enemy heatmap/icons, route preview).
+  - AC: M enters/leaves (camera switches, mouse free, mech stands still and holds fire); pan, clamped zoom and 90° rotation; far zoom shows the heatmap (icons hidden), near zoom one icon per enemy; route arrows appear and change when a wall is built; turret range rings and FOB/player/spawn markers; compact HUD; leaving restores the mech camera and HUD.
+  - 2026-12-15: `scripts/command_view/command_view.gd` (camera: 25° FOV, 60° pitch, 40–260 m, WASD/edge/stick pan, Q/E rotate, R routes), `command_view_hud.gd` (markers, big AP, tag, compass), `src/Presentation/CommandViewOverlay.cs` (dot icons < 120 m, density-quad heatmap ≥ 120 m via `DensityGrid`, route arrows from the flow field, range rings/outlines), `Bootstrap.CommandViewActive` gating in `LocalMechInput`, `command_view` input action (M / D-pad up). Tests: `CommandViewTest`, `DensityGridTest`. Windowed: 60 FPS (vsync) with 2,000 enemies in both zoom modes.
 - [ ] **F4.2 Hold mode.** Mech auto-defends while its pilot is in Command View. AP warning. One-button exit.
 - [ ] **F4.3 Build UI in Command View.** Build menu, placement, sell, upgrade, cost display. Uses F3 commands.
 - [ ] **F4.4 Privilege system.** None/Build/Command/Full enforced on the host's command validation (tested locally with fake peers).

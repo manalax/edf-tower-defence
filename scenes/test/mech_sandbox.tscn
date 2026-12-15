@@ -24,6 +24,10 @@
 [ext_resource type="Script" path="res://src/Presentation/BuildZoneView.cs" id="19_zones"]
 [ext_resource type="Script" path="res://scripts/ui/build_mode.gd" id="20_buildmode"]
 
+[ext_resource type="Script" path="res://src/Presentation/CommandViewOverlay.cs" id="21_cvoverlay"]
+[ext_resource type="Script" path="res://scripts/command_view/command_view.gd" id="22_cv"]
+[ext_resource type="Script" path="res://scripts/command_view/command_view_hud.gd" id="23_cvhud"]
+
 [node name="MechSandbox" type="Node3D"]
 
 [node name="Greybox" parent="." instance=ExtResource("1_greybox")]
@@ -87,3 +91,12 @@ script = ExtResource("19_zones")
 
 [node name="BuildMode" type="Node3D" parent="."]
 script = ExtResource("20_buildmode")
+
+[node name="CommandViewOverlay" type="Node3D" parent="."]
+script = ExtResource("21_cvoverlay")
+
+[node name="CommandView" type="Node3D" parent="."]
+script = ExtResource("22_cv")
+
+[node name="CommandViewHud" type="CanvasLayer" parent="."]
+script = ExtResource("23_cvhud")

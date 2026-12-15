@@ -13,6 +13,11 @@ public partial class BuildZoneView : Node3D
 
     public int ZoneCount { get; private set; }
 
+    /// <summary>Brighter outline (Command View, F4.1).</summary>
+    public bool Highlight { get; set; }
+
+    private bool _highlightApplied;
+
     public override void _Ready()
     {
         Bootstrap.Services.TryGet(out _world);
@@ -31,6 +36,12 @@ public partial class BuildZoneView : Node3D
 
     public override void _Process(double delta)
     {
+        if (_mesh?.MaterialOverride is StandardMaterial3D zoneMat && Highlight != _highlightApplied)
+        {
+            _highlightApplied = Highlight;
+            zoneMat.AlbedoColor = new Color(0.45f, 0.95f, 1f, Highlight ? 0.95f : 0.45f);
+            zoneMat.NoDepthTest = Highlight;
+        }
         if (_world is null || _mesh is null || _world.BuildZonesVersion == _version) return;
         _version = _world.BuildZonesVersion;
         var hf = _world.HeightField;

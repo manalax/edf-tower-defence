@@ -165,6 +165,7 @@ The host always has **Full**. Every player can open Command View to see the tact
 - Orthographic-ish top-down camera (a perspective camera with a narrow FOV is fine). Pan with WASD, edge-scroll or right stick. Zoom with the wheel. It can rotate in 90° steps.
 - Shows the map, FOB, build zones (highlighted), emplacements and their ranges, NPC squads, players, enemy density (a heatmap overlay when zoomed out, individual icons when zoomed in), spawn points, the **current flow-field route preview** (arrows showing where enemies will go), and objective markers.
 - Shared team points are displayed top-centre.
+- As built (F4.1): **M** (gamepad D-pad up) toggles it. 25° FOV camera looking 60° down, zoom 40–260 m, pan WASD / left stick / screen edges (speed scales with zoom), Q/E rotate 90°, R toggles the route arrows. Enemies show as a red density heatmap (4 m cells) from 120 m up and as dots (Skitter red, Spitter green) closer in. Overlays draw through terrain: route arrows (every 8 m), turret range rings, barricade outlines, FOB turret range, highlighted build zones; markers for players (AP bars), the FOB (HP bar, turret status) and spawn points. The world is slightly desaturated. The mech HUD panels hide; the top strip stays, with a big AP readout bottom-left and a compass. Until Hold mode (F4.2) the mech stands still and holds fire.
 
 ### 5.4 Orders to NPC squads
 Select a squad (click, box-select or hotkey group), then issue:
@@ -476,6 +477,8 @@ Agreed with the owner during the design interview (2026-12-10):
 - Emplacements (F3.4): sell 50% of total spent (75% in prep, from F5.1); Autocannon and Barricade numbers as in §6.4 ("balanced" / "cheap wall"); a supply drone drops each one over 3 s (cells reserved, vulnerable, inactive); once landed every footprint is solid to enemies (flow-field blocker with breach cost 0 until F3.5); destroyed → explosion, cells freed, no refund; barricades are a new Blocker target kind and Skitter/Spitter priorities are now Player, Squad, Blocker, Fob (turrets are ignored); kill credit per emplacement, rolled up to the builder; build mode U upgrades, X sells. Agreed 2026-12-15.
 
 - Blockers (F3.5): only barricades block routes (40 m/cell); turrets are solid but walked around (400 m/cell); AttackBlocker hits whatever blocker is in the way; the F3.4 Blocker aggro priority is removed (Skitter/Spitter priorities: Player, Squad, Fob) so short walls funnel rather than bait; Spitters shell blockers on their route from range. Agreed 2026-12-15.
+
+- Command View (F4.1): M toggles; perspective 25° FOV at 60° pitch, 40–260 m; until F4.2 the mech stands still and holds fire; heatmap above 120 m, dots below; overlays: route arrows, range rings, player/FOB/turret/spawn markers; normal world, desaturated; compact HUD. F3.6 skipped for now. Agreed 2026-12-15.
 
 ## 18. Open Questions
 Add questions here instead of deciding them silently. Remove them once the owner answers (and add the answer to §17).

@@ -71,6 +71,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_B:
+				if _bootstrap.IsCommandViewActive() and not active:
+					return  # building moves into Command View in F4.3
 				set_active(not active)
 				get_viewport().set_input_as_handled()
 				return
@@ -123,6 +125,8 @@ func try_place() -> bool:
 
 
 func _process(_delta: float) -> void:
+	if active and _bootstrap != null and _bootstrap.IsCommandViewActive():
+		set_active(false)
 	if not active or _bootstrap == null:
 		return
 	var cam := get_viewport().get_camera_3d()
