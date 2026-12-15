@@ -17,6 +17,8 @@ public static class CommandCatalog
         var registry = new CommandRegistry();
         registry.Register<PlayerInputCommand>(1);   // F1.1
         registry.Register<Bulwark.Sim.Td.BuildRequest>(10); // F3.3
+        registry.Register<Bulwark.Sim.Td.UpgradeRequest>(11); // F3.4
+        registry.Register<Bulwark.Sim.Td.SellRequest>(12); // F3.4
         registry.Register<Bulwark.Sim.Swarm.DebugSwarmCommand>(900); // F2.1, debug range 900–999
         registry.Register<Bulwark.Sim.Flow.DebugFlowWallCommand>(901); // F2.3
         registry.Register<Bulwark.Mech.Commands.DebugMechCommand>(902); // F2.9

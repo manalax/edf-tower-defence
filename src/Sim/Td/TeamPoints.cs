@@ -13,9 +13,16 @@ public readonly record struct EconomyRules
 {
     public int StartingPoints { get; init; }
     public float KillPointsMultiplier { get; init; }
+    /// <summary>Sell refund of total spent (GDD §6.2: 50%).</summary>
     public float SellRefundFraction { get; init; }
 
-    public static EconomyRules Default => new() { StartingPoints = 500, KillPointsMultiplier = 1f, SellRefundFraction = 0.75f };
+    /// <summary>Sell refund during the prep phase (GDD §6.2: 75%; the phase arrives with F5.1).</summary>
+    public float PrepSellRefundFraction { get; init; }
+
+    public static EconomyRules Default => new()
+    {
+        StartingPoints = 500, KillPointsMultiplier = 1f, SellRefundFraction = 0.5f, PrepSellRefundFraction = 0.75f,
+    };
 }
 
 public enum PointsReason : byte
@@ -62,6 +69,18 @@ public sealed class TeamPoints
 
     public long EarnedBy(int sourceId) => _earnedBy.TryGetValue(sourceId, out long n) ? n : 0;
 
+    private readonly Dictionary<int, int> _sourceOwner = new();
+    private readonly Dictionary<int, long> _earnedViaOwned = new();
+
+    /// <summary>Points earned by sources a peer owns (their emplacements, F3.4), for the debrief.</summary>
+    public long EarnedViaOwned(int peer) => _earnedViaOwned.TryGetValue(peer, out long n) ? n : 0;
+
+    /// <summary>Earned by every emplacement together (source ids ≤ −1000).</summary>
+    public long EarnedByEmplacements { get; private set; }
+
+    /// <summary>Marks <paramref name="sourceId"/> (an emplacement) as owned by <paramref name="peer"/>.</summary>
+    public void SetSourceOwner(int sourceId, int peer) => _sourceOwner[sourceId] = peer;
+
     /// <summary>Points the enemy type is worth after the multiplier.</summary>
     public int KillValue(byte typeId) =>
         (int)MathF.Round(_types[typeId].KillPoints * Rules.KillPointsMultiplier, MidpointRounding.AwayFromZero);
@@ -70,6 +89,9 @@ public sealed class TeamPoints
     public void Reset(int startingPoints)
     {
         _earnedBy.Clear();
+        _earnedViaOwned.Clear();
+        _sourceOwner.Clear();
+        EarnedByEmplacements = 0;
         TotalEarned = 0;
         TotalSpent = 0;
         int delta = startingPoints - Balance;
@@ -105,6 +127,8 @@ public sealed class TeamPoints
         Balance += amount;
         TotalEarned += amount;
         _earnedBy[sourceId] = EarnedBy(sourceId) + amount;
+        if (sourceId <= -1000) EarnedByEmplacements += amount;
+        if (_sourceOwner.TryGetValue(sourceId, out int owner)) _earnedViaOwned[owner] = EarnedViaOwned(owner) + amount;
         _events?.Publish(new PointsChanged(Balance, amount, reason, sourceId, position));
     }
 

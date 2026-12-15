@@ -71,15 +71,15 @@ public sealed class FobSim : ISimTickable
     public const int FobTargetId = 1_000_001, TurretTargetId = 1_000_002;
 
     /// <summary>The turret fires when its aim is within this of the lead point, rad.</summary>
-    public const float FireCone = 4f * MathF.PI / 180f;
+    public const float FireCone = TurretBrain.FireCone;
 
     /// <summary>Rounding radius of the FOB footprint, m (melee reach is measured from it).</summary>
     public const float AttackSkin = 1f;
 
     private readonly SimWorld _world;
     private readonly EventBus? _events;
-    private readonly int[] _inRange = new int[512];
-    private uint _rng = 0x9E3779B9u;
+    private readonly TurretBrain _brain = new();
+    private readonly TurretParams _params;
     private Vector3? _registeredAt;
 
     public FobSim(SimWorld world, EventBus? events, FobStats stats)
@@ -87,6 +87,14 @@ public sealed class FobSim : ISimTickable
         _world = world ?? throw new ArgumentNullException(nameof(world));
         _events = events;
         Stats = stats;
+        _params = new TurretParams
+        {
+            Range = stats.TurretRange, FireInterval = stats.TurretFireInterval, Damage = stats.TurretDamage,
+            ProjectileSpeed = stats.TurretProjectileSpeed, Spread = stats.TurretSpread, Impulse = stats.TurretImpulse,
+            RetargetInterval = stats.TurretRetargetInterval, TurnRate = stats.TurretTurnRate, OwnerId = OwnerId,
+        };
+        _brain.CanSee = (muzzle, target) => !HiddenByBunker(muzzle, target);
+        _brain.MuzzleClearance = MuzzleClearance;
         Fob = new FobTarget(this);
         Turret = new TurretTarget(this);
         Reset();
@@ -122,14 +130,14 @@ public sealed class FobSim : ISimTickable
     public Vector3 TurretPosition => Position + Stats.TurretOffset;
 
     /// <summary>Turret aim, rad (yaw about +Y from −Z, pitch up positive).</summary>
-    public float TurretYaw { get; private set; }
+    public float TurretYaw => _brain.Yaw;
 
-    public float TurretPitch { get; private set; }
+    public float TurretPitch => _brain.Pitch;
 
     /// <summary>Net id of the enemy the turret is tracking (0 = none).</summary>
-    public int TurretTargetNetId { get; private set; }
+    public int TurretTargetNetId => _brain.TargetNetId;
 
-    public long TurretShots { get; private set; }
+    public long TurretShots => _brain.Shots;
 
     /// <summary>Sim seconds since the FOB last took damage (∞ if never).</summary>
     public double SecondsSinceDamaged { get; private set; } = double.PositiveInfinity;
@@ -137,18 +145,13 @@ public sealed class FobSim : ISimTickable
     /// <summary>Unit direction of the last hit on the FOB (attacker → FOB).</summary>
     public Vector3 LastHitDirection { get; private set; }
 
-    private float _fireCooldown;
-    private float _retargetIn;
 
     /// <summary>Full HP, turret repaired, untargeted (mission restart).</summary>
     public void Reset()
     {
         Hp = Stats.MaxHp;
         TurretHp = Stats.TurretHp;
-        TurretTargetNetId = 0;
-        TurretShots = 0;
-        _fireCooldown = 0f;
-        _retargetIn = 0f;
+        _brain.Reset();
         SecondsSinceDamaged = double.PositiveInfinity;
         if (_registeredAt is not null && Targets is not null)
         {
@@ -178,8 +181,8 @@ public sealed class FobSim : ISimTickable
         _registeredAt = goal;
         if (goal is not { } g) return;
         Position = g;
-        TurretYaw = 0f;
-        TurretPitch = 0f;
+        _brain.Yaw = 0f;
+        _brain.Pitch = 0f;
         if (Targets is not null)
         {
             if (!Destroyed) Targets.Add(Fob);
@@ -192,62 +195,7 @@ public sealed class FobSim : ISimTickable
         var enemies = Enemies;
         if (enemies is null || Pool is null) return;
         var muzzle = TurretPosition + new Vector3(0f, Stats.TurretHeight * 0.6f, 0f);
-
-        _retargetIn -= dt;
-        int slot = TurretTargetNetId != 0 ? enemies.SlotOf((ushort)TurretTargetNetId) : -1;
-        if (slot >= 0 && HorizontalDistance(enemies.Position[slot], muzzle) > Stats.TurretRange) slot = -1;
-        if (_retargetIn <= 0f || slot < 0)
-        {
-            _retargetIn = Stats.TurretRetargetInterval;
-            slot = PickTarget(enemies, muzzle);
-            TurretTargetNetId = slot >= 0 ? enemies.NetId[slot] : 0;
-        }
-        _fireCooldown = MathF.Max(0f, _fireCooldown - dt);
-        if (slot < 0) return;
-
-        var aimPoint = Ballistics.InterceptPoint(muzzle, enemies.Position[slot], enemies.Velocity[slot], Stats.TurretProjectileSpeed);
-        var to = aimPoint - muzzle;
-        float wantYaw = MathF.Atan2(-to.X, -to.Z);
-        float wantPitch = MathF.Atan2(to.Y, MathF.Sqrt(to.X * to.X + to.Z * to.Z));
-        float step = Stats.TurretTurnRate * dt;
-        TurretYaw = Mathf.Wrap(TurretYaw + Math.Clamp(AngleDelta(TurretYaw, wantYaw), -step, step), -MathF.PI, MathF.PI);
-        TurretPitch += Math.Clamp(wantPitch - TurretPitch, -step, step);
-        bool aligned = MathF.Abs(AngleDelta(TurretYaw, wantYaw)) < FireCone && MathF.Abs(wantPitch - TurretPitch) < FireCone;
-        if (!aligned || _fireCooldown > 0f) return;
-
-        _fireCooldown += Stats.TurretFireInterval;
-        var dir = Basis.FromEuler(new Vector3(TurretPitch, TurretYaw, 0f)) * Vector3.Forward;
-        dir = Spread(dir, Stats.TurretSpread);
-        Pool.Spawn(new ProjectileSpawn
-        {
-            Position = muzzle + dir * MuzzleClearance(dir),
-            Velocity = dir * Stats.TurretProjectileSpeed,
-            Lifetime = Stats.TurretRange * 1.5f / Stats.TurretProjectileSpeed,
-            Damage = Stats.TurretDamage,
-            DamageType = (byte)Bulwark.Mech.DamageType.Kinetic,
-            OwnerId = OwnerId,
-            Impulse = Stats.TurretImpulse,
-            VisualId = 0,
-        });
-        TurretShots++;
-    }
-
-    /// <summary>The live enemy within range that is closest to the FOB centre.</summary>
-    private int PickTarget(EnemySim enemies, Vector3 muzzle)
-    {
-        int n = enemies.EnemiesInRadius(muzzle, Stats.TurretRange, _inRange);
-        int best = -1;
-        float bestD2 = float.MaxValue;
-        for (int i = 0; i < n; i++)
-        {
-            int s = _inRange[i];
-            if (!enemies.IsAlive(s)) continue;
-            var p = enemies.Position[s];
-            if (HiddenByBunker(muzzle, p)) continue; // wall-huggers are in the roof's dead zone
-            float dx = p.X - Position.X, dz = p.Z - Position.Z, d2 = dx * dx + dz * dz;
-            if (d2 < bestD2) { bestD2 = d2; best = s; }
-        }
-        return best;
+        _brain.Step(dt, enemies, Pool, _params, muzzle, Position);
     }
 
     /// <summary>
@@ -270,31 +218,6 @@ public sealed class FobSim : ISimTickable
         return EnemyProjectiles.SegmentRoundedBox(muzzle, p, Position, shrunk, 0f, Stats.Height, out float t) && t < 0.98f;
     }
 
-    private Vector3 Spread(Vector3 dir, float cone)
-    {
-        if (cone <= 0f) return dir;
-        float a = NextFloat() * MathF.Tau, r = MathF.Sqrt(NextFloat()) * cone;
-        var side = MathF.Abs(dir.Y) < 0.99f ? dir.Cross(Vector3.Up).Normalized() : Vector3.Right;
-        var up = side.Cross(dir);
-        return (dir + (side * MathF.Cos(a) + up * MathF.Sin(a)) * MathF.Tan(r)).Normalized();
-    }
-
-    private float NextFloat()
-    {
-        _rng ^= _rng << 13;
-        _rng ^= _rng >> 17;
-        _rng ^= _rng << 5;
-        return (_rng >> 8) * (1f / 16777216f);
-    }
-
-    private static float AngleDelta(float from, float to) => Mathf.Wrap(to - from, -MathF.PI, MathF.PI);
-
-    private static float HorizontalDistance(Vector3 a, Vector3 b)
-    {
-        float dx = a.X - b.X, dz = a.Z - b.Z;
-        return MathF.Sqrt(dx * dx + dz * dz);
-    }
-
     internal void DamageFob(in DamageResult r, Vector3 hitPoint, Vector3 fromDir)
     {
         if (Destroyed || r.Damage <= 0f) return;
@@ -314,7 +237,7 @@ public sealed class FobSim : ISimTickable
         TurretHp = MathF.Max(0f, TurretHp - r.Damage);
         _events?.Publish(new FobTurretDamaged(r.Damage, hitPoint, TurretHp));
         if (TurretHp > 0f) return;
-        TurretTargetNetId = 0;
+        _brain.Reset();
         Targets?.Remove(Turret);
         _events?.Publish(new FobTurretDestroyed(TurretPosition));
     }

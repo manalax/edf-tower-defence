@@ -165,13 +165,24 @@ public partial class Bootstrap : Node
         Debug.AddProvider("Points", "earned by turret", () => points.EarnedBy(FobSim.OwnerId));
 
         // Build grid (F3.3): placement validation for BuildRequests; placeholder structures until F3.4.
-        var build = new BuildService(world, flow, Events, catalog.BuildBuildableTable(), catalog.BuildRules)
+        var build = new BuildService(world, flow, Events, catalog.BuildEmplacementTable(), catalog.BuildRules)
         {
             Points = points, Enemies = enemies, Targets = aggro,
         };
         Services.Register(build);
         BuildCommands.Register(dispatcher, build, OS.IsDebugBuild());
         Debug.AddProvider("Build", "structures", () => build.Grid?.Structures.Count ?? 0);
+
+        // Emplacements (F3.4): deploy, turrets, upgrades, sells, destruction.
+        var emplacements = new EmplacementSim(build, world, Events)
+        {
+            Targets = aggro, Flow = flow, Enemies = enemies, Pool = playerProjectiles.Pool, Points = points,
+        };
+        Services.Register(emplacements);
+        Clock.Register(emplacements, EmplacementSim.TickOrder);
+        EmplacementCommands.Register(dispatcher, emplacements);
+        Debug.AddProvider("Build", "emplacements", () => emplacements.Count);
+        Debug.AddProvider("Points", "earned by emplacements", () => points.EarnedByEmplacements);
 
         // FOB (F3.1): HP, built-in turret; enemies attack it as an aggro target.
         var fobStats = catalog.TryGet<FobDef>("fob.default", out var fobDef) ? fobDef.ToStats() : FobStats.Default;
@@ -234,6 +245,7 @@ public partial class Bootstrap : Node
         if (Services.TryGet(out MissionFailWatcher? m)) m.Reset();
         if (Services.TryGet(out FobSim? f)) f.Reset();
         if (Services.TryGet(out TeamPoints? p)) p.Reset(p.Rules.StartingPoints);
+        if (Services.TryGet(out EmplacementSim? em)) em.Reset();
         if (Services.TryGet(out BuildService? b)) b.Reset();
     }
 
@@ -335,6 +347,47 @@ public partial class Bootstrap : Node
             AnchorJ = (ushort)Math.Clamp(anchorJ, 0, ushort.MaxValue),
             Rotation = (byte)(rotation & 3),
         });
+
+    /// <summary>
+    /// The emplacement under world point (x, z) for the build-mode info label (F3.4): {id, name, tier (1-based),
+    /// hp, max_hp, upgrade_cost (−1 at max), sell_value, deploying}; empty if none.
+    /// </summary>
+    public Godot.Collections.Dictionary GetStructureInfoAt(Vector3 point)
+    {
+        var d = new Godot.Collections.Dictionary();
+        if (!Services.TryGet(out BuildService? b) || b.Grid?.StructureAt(point.X, point.Z) is not { } s) return d;
+        if (!Services.TryGet(out EmplacementSim? sim) || sim.Get(s.Id) is not { } e) return d;
+        d["id"] = e.Id;
+        d["name"] = e.Stats.DisplayName;
+        d["tier"] = e.Tier + 1;
+        d["hp"] = e.Hp;
+        d["max_hp"] = e.MaxHp;
+        d["upgrade_cost"] = e.NextUpgradeCost;
+        d["sell_value"] = sim.SellValue(e);
+        d["deploying"] = !e.Deployed;
+        return d;
+    }
+
+    /// <summary>
+    /// Render state of an emplacement (F3.4 view): {exists, deploy (0 → 1), tier (1-based), hp_frac, yaw, pitch, kind}.
+    /// </summary>
+    public Godot.Collections.Dictionary GetEmplacementVisual(int id)
+    {
+        var d = new Godot.Collections.Dictionary { ["exists"] = false };
+        if (!Services.TryGet(out EmplacementSim? sim) || sim.Get(id) is not { } e) return d;
+        d["exists"] = true;
+        d["deploy"] = e.Stats.DeploySeconds > 0f ? 1f - Math.Clamp(e.DeployLeft / e.Stats.DeploySeconds, 0f, 1f) : 1f;
+        d["tier"] = e.Tier + 1;
+        d["hp_frac"] = e.MaxHp > 0f ? e.Hp / e.MaxHp : 0f;
+        d["yaw"] = e.Brain?.Yaw ?? 0f;
+        d["pitch"] = e.Brain?.Pitch ?? 0f;
+        d["kind"] = (int)e.Stats.Kind;
+        return d;
+    }
+
+    public void SendUpgradeRequest(int structureId) => Services.Get<CommandSender>().Send(new UpgradeRequest { StructureId = structureId });
+
+    public void SendSellRequest(int structureId) => Services.Get<CommandSender>().Send(new SellRequest { StructureId = structureId });
 
     /// <summary>X in build mode (debug): removes the structure under <paramref name="point"/>.</summary>
     public void SendDebugRemoveStructure(Vector3 point) =>

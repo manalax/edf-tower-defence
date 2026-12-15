@@ -14,6 +14,9 @@ public enum TargetKind : byte
 
     /// <summary>The FOB's built-in turret (F3.1). No current enemy lists it; it still takes splash.</summary>
     Turret = 4,
+
+    /// <summary>Barricades (F3.4): melee/ranged enemies attack them when they list Blocker; F3.5 adds flow-driven breaching.</summary>
+    Blocker = 5,
 }
 
 /// <summary>Something enemies can aggro on and melee (mechs now; squads and emplacements later).</summary>

@@ -31,7 +31,22 @@ public class DefCatalogTest
         // Economy (F3.2).
         AssertThat(catalog.TryGet<DefBase>(DefCatalog.EconomyRulesId, out _)).IsTrue();
         AssertThat(catalog.EconomyRules.StartingPoints).IsEqual(500);
-        AssertThat(catalog.EconomyRules.SellRefundFraction).IsEqual(0.75f);
+        AssertThat(catalog.EconomyRules.SellRefundFraction).IsEqual(0.5f);
+        AssertThat(catalog.EconomyRules.PrepSellRefundFraction).IsEqual(0.75f);
+        // Emplacements (F3.4): three tiers each; Skitters go for blockers, not turrets.
+        var table = catalog.BuildEmplacementTable();
+        AssertThat(table.Count).IsEqual(2);
+        var ac = table[table.IndexOf("emplacement.autocannon")];
+        AssertThat(ac.TierCount).IsEqual(3);
+        AssertThat(ac.Cost).IsEqual(300);
+        AssertThat(ac.Tiers![1].UpgradeCost).IsEqual(200);
+        AssertThat(ac.Tiers![2].Range).IsEqual(50f);
+        var bar = table[table.IndexOf("emplacement.barricade")];
+        AssertThat(bar.Kind).IsEqual(Bulwark.Sim.Td.EmplacementKind.Barricade);
+        AssertThat(bar.Tiers![2].Hp).IsEqual(8000f);
+        var prio = catalog.Get<EnemyDef>("enemy.skitter").ToStats().TargetPriority!;
+        AssertThat(System.Array.IndexOf(prio, Bulwark.Sim.Combat.TargetKind.Blocker)).IsGreaterEqual(0);
+        AssertThat(System.Array.IndexOf(prio, Bulwark.Sim.Combat.TargetKind.Emplacement)).IsEqual(-1);
         AssertThat(catalog.Get<EnemyDef>("enemy.skitter").KillPoints).IsEqual(5);
         AssertThat(catalog.Get<EnemyDef>("enemy.spitter").KillPoints).IsEqual(10);
     }

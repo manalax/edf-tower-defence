@@ -33,6 +33,9 @@ public partial class CombatEventRelay : Node
     /// <summary>The FOB's turret was destroyed (F3.1).</summary>
     [Signal] public delegate void FobTurretDestroyedEventHandler(Vector3 position);
 
+    /// <summary>An emplacement was destroyed (F3.4): explosion.</summary>
+    [Signal] public delegate void EmplacementDestroyedEventHandler(Vector3 position);
+
     private EventBus? _events;
 
     public int GibsRelayed { get; private set; }
@@ -48,6 +51,7 @@ public partial class CombatEventRelay : Node
         _events.Subscribe<Bulwark.Sim.Td.FobDamaged>(OnFobHit);
         _events.Subscribe<Bulwark.Sim.Td.FobDestroyed>(OnFobDestroyed);
         _events.Subscribe<Bulwark.Sim.Td.FobTurretDestroyed>(OnTurretDestroyed);
+        _events.Subscribe<Bulwark.Sim.Td.EmplacementDestroyed>(OnEmplacementDestroyed);
     }
 
     public override void _ExitTree()
@@ -60,7 +64,10 @@ public partial class CombatEventRelay : Node
         _events?.Unsubscribe<Bulwark.Sim.Td.FobDamaged>(OnFobHit);
         _events?.Unsubscribe<Bulwark.Sim.Td.FobDestroyed>(OnFobDestroyed);
         _events?.Unsubscribe<Bulwark.Sim.Td.FobTurretDestroyed>(OnTurretDestroyed);
+        _events?.Unsubscribe<Bulwark.Sim.Td.EmplacementDestroyed>(OnEmplacementDestroyed);
     }
+
+    private void OnEmplacementDestroyed(in Bulwark.Sim.Td.EmplacementDestroyed e) => EmitSignal(SignalName.EmplacementDestroyed, e.Centre);
 
     private void OnFobHit(in Bulwark.Sim.Td.FobDamaged e) => EmitSignal(SignalName.FobHit, e.HitPoint, e.FromDirection, e.Amount);
 

@@ -17,13 +17,17 @@ public partial class EconomyRulesDef : DefBase
     [Export] public float KillPointsMultiplier { get; set; } = 1f;
 
     /// <summary>Fraction of the spent points returned when an emplacement is sold (F3.4).</summary>
-    [Export(PropertyHint.Range, "0,1,0.05")] public float SellRefundFraction { get; set; } = 0.75f;
+    [Export(PropertyHint.Range, "0,1,0.05")] public float SellRefundFraction { get; set; } = 0.5f;
+
+    /// <summary>Sell refund during the prep phase (F5.1).</summary>
+    [Export(PropertyHint.Range, "0,1,0.05")] public float PrepSellRefundFraction { get; set; } = 0.75f;
 
     public EconomyRules ToRules() => new()
     {
         StartingPoints = StartingPoints,
         KillPointsMultiplier = KillPointsMultiplier,
         SellRefundFraction = SellRefundFraction,
+        PrepSellRefundFraction = PrepSellRefundFraction,
     };
 
     protected override void ValidateFields(List<string> p)
@@ -31,5 +35,6 @@ public partial class EconomyRulesDef : DefBase
         if (StartingPoints < 0) p.Add("StartingPoints must be >= 0.");
         NonNegative(p, nameof(KillPointsMultiplier), KillPointsMultiplier);
         if (SellRefundFraction is < 0f or > 1f) p.Add("SellRefundFraction must be in 0..1.");
+        if (PrepSellRefundFraction is < 0f or > 1f) p.Add("PrepSellRefundFraction must be in 0..1.");
     }
 }

@@ -43,7 +43,7 @@ public class BuildModeTest
             AssertThat(root.GetNode<BuildZoneView>("BuildZoneView").ZoneCount).IsEqual(1);
 
             runner.SimulateKeyPressed(Godot.Key.B);
-            runner.SimulateKeyPressed(Godot.Key.Key2); // the 2×2 test turret (sorted after the barricade)
+            runner.SimulateKeyPressed(Godot.Key.Key1); // the 2×2 Autocannon (sorted before the Barricade)
             await PhysicsFrames(root, 5);
             var st = State(root);
             AssertThat(st["active"].AsBool()).IsTrue();
@@ -58,14 +58,15 @@ public class BuildModeTest
             Input.ActionRelease("fire_left");
             AssertThat(points.Balance).IsEqual(200);
             AssertThat(build.Grid!.Structures.Count).IsEqual(1);
-            AssertThat(root.GetNode<StructureView>("StructureView").BlockCount).IsEqual(1);
+            AssertThat(root.GetNode<EmplacementView>("EmplacementView").NodeCount).IsEqual(1);
             AssertThat(mech.ShotsFired).IsEqual(shots);
 
-            // Same spot again: overlaps.
+            // Same spot again: since F3.4 aiming at a structure shows its info (upgrade/sell) instead of a ghost,
+            // and placing is refused (overlap is covered by the unit tests).
             await PhysicsFrames(root, 3);
             st = State(root);
-            AssertThat(st["valid"].AsBool()).IsFalse();
-            AssertThat(st["reason"].AsString()).IsEqual("Overlaps a structure");
+            AssertThat(st["aimed_id"].AsInt32()).IsGreater(0);
+            AssertThat(root.GetNode("BuildMode").Call("try_place").AsBool()).IsFalse();
 
             // East of the zone: outside.
             await PlaceOnTerrain(mech, hf, zone.End.X + 20f, c.Y, 0f);

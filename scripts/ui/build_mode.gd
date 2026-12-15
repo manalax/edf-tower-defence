@@ -1,5 +1,6 @@
 ## Temporary in-mech build mode (F3.3; Command View's build UI replaces it in F4.3). B toggles, R rotates,
-## 1/2 pick the footprint, LMB sends a BuildRequest, X removes the aimed structure (debug builds). The ghost
+## 1/2 pick Autocannon / Barricade, LMB sends a BuildRequest. Aiming at an emplacement shows its tier, HP,
+## upgrade cost and sell value: U upgrades, X sells (F3.4). The ghost
 ## shows where the crosshair meets the ground, snapped to the 2 m grid, green when the host would accept it
 ## and red with a reason otherwise. Presentation only: asks Bootstrap for previews and sends commands.
 extends Node3D
@@ -17,6 +18,7 @@ var _ghost_mat: StandardMaterial3D
 var _grid: MeshInstance3D
 var _label: Label
 var _preview := {}
+var _aimed := {}
 
 
 func _ready() -> void:
@@ -84,8 +86,12 @@ func _unhandled_input(event: InputEvent) -> void:
 					type_index = idx
 				get_viewport().set_input_as_handled()
 			KEY_X:
-				if OS.is_debug_build() and _preview.has("cx"):
-					_bootstrap.SendDebugRemoveStructure(Vector3(_preview.cx, _preview.cy, _preview.cz))
+				if _aimed.has("id"):
+					_bootstrap.SendSellRequest(_aimed.id)
+				get_viewport().set_input_as_handled()
+			KEY_U:
+				if _aimed.has("id"):
+					_bootstrap.SendUpgradeRequest(_aimed.id)
 				get_viewport().set_input_as_handled()
 	elif active and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
 			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -93,9 +99,24 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## Sends an UpgradeRequest / SellRequest for the aimed emplacement. Returns whether one was aimed at.
+func try_upgrade() -> bool:
+	if not active or not _aimed.has("id"):
+		return false
+	_bootstrap.SendUpgradeRequest(_aimed.id)
+	return true
+
+
+func try_sell() -> bool:
+	if not active or not _aimed.has("id"):
+		return false
+	_bootstrap.SendSellRequest(_aimed.id)
+	return true
+
+
 ## Sends a BuildRequest for the current ghost if it's valid. Returns whether it was sent.
 func try_place() -> bool:
-	if not active or not _preview.get("valid", false):
+	if not active or _aimed.has("id") or not _preview.get("valid", false):
 		return false
 	_bootstrap.SendBuildRequest(type_index, _preview.anchor_i, _preview.anchor_j, rotation_steps)
 	return true
@@ -114,6 +135,21 @@ func _process(_delta: float) -> void:
 		_preview = {}
 		_ghost.visible = false
 		_label.text = "Aim at the ground"
+		_place_label(vp)
+		_update_state()
+		return
+	_aimed = _bootstrap.GetStructureInfoAt(hit)
+	if not _aimed.is_empty():
+		# Aiming at an emplacement: show it instead of a ghost.
+		_preview = {}
+		_ghost.visible = false
+		_grid.mesh = null
+		var up: int = _aimed.upgrade_cost
+		var lines := "%s  T%d  %d/%d HP" % [_aimed.name, _aimed.tier, roundi(_aimed.hp), roundi(_aimed.max_hp)]
+		lines += "\n" + ("DEPLOYING" if _aimed.deploying else ("U upgrade %d pts" % up if up >= 0 else "MAX TIER"))
+		lines += "   X sell +%d" % _aimed.sell_value
+		_label.text = lines
+		_label.modulate = HudStyle.AMBER
 		_place_label(vp)
 		_update_state()
 		return
@@ -170,4 +206,6 @@ func _update_state() -> void:
 		"anchor_i": _preview.get("anchor_i", -1),
 		"anchor_j": _preview.get("anchor_j", -1),
 		"label": _label.text if _label else "",
+		"aimed_id": _aimed.get("id", -1),
+		"aimed_tier": _aimed.get("tier", 0),
 	}

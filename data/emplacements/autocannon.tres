@@ -1,0 +1,55 @@
+[gd_resource type="Resource" script_class="EmplacementDef" format=3]
+
+[ext_resource type="Script" path="res://src/Data/EmplacementDef.cs" id="1_emp"]
+[ext_resource type="Script" path="res://src/Data/EmplacementTierDef.cs" id="2_tier"]
+
+[sub_resource type="Resource" id="Tier_1"]
+script = ExtResource("2_tier")
+UpgradeCost = 0
+Hp = 1500.0
+KineticArmour = 0.0
+EnergyArmour = 0.0
+Range = 40.0
+FireInterval = 0.3333
+Damage = 40.0
+ProjectileSpeed = 300.0
+SpreadDegrees = 1.0
+Impulse = 1.5
+
+[sub_resource type="Resource" id="Tier_2"]
+script = ExtResource("2_tier")
+UpgradeCost = 200
+Hp = 2200.0
+KineticArmour = 0.0
+EnergyArmour = 0.0
+Range = 45.0
+FireInterval = 0.25
+Damage = 50.0
+ProjectileSpeed = 300.0
+SpreadDegrees = 1.0
+Impulse = 1.5
+
+[sub_resource type="Resource" id="Tier_3"]
+script = ExtResource("2_tier")
+UpgradeCost = 350
+Hp = 3000.0
+KineticArmour = 0.0
+EnergyArmour = 0.0
+Range = 50.0
+FireInterval = 0.2
+Damage = 60.0
+ProjectileSpeed = 300.0
+SpreadDegrees = 1.0
+Impulse = 1.5
+
+[resource]
+script = ExtResource("1_emp")
+Id = "emplacement.autocannon"
+DisplayName = "AC-40 Autocannon"
+Kind = 0
+FootprintX = 2
+FootprintZ = 2
+Cost = 300
+Height = 2.5
+DeploySeconds = 3.0
+Tiers = Array[ExtResource("2_tier")]([SubResource("Tier_1"), SubResource("Tier_2"), SubResource("Tier_3")])

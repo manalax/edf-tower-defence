@@ -1,0 +1,37 @@
+[gd_resource type="Resource" script_class="EmplacementDef" format=3]
+
+[ext_resource type="Script" path="res://src/Data/EmplacementDef.cs" id="1_emp"]
+[ext_resource type="Script" path="res://src/Data/EmplacementTierDef.cs" id="2_tier"]
+
+[sub_resource type="Resource" id="Tier_1"]
+script = ExtResource("2_tier")
+UpgradeCost = 0
+Hp = 3000.0
+KineticArmour = 200.0
+EnergyArmour = 0.0
+
+[sub_resource type="Resource" id="Tier_2"]
+script = ExtResource("2_tier")
+UpgradeCost = 75
+Hp = 5000.0
+KineticArmour = 300.0
+EnergyArmour = 0.0
+
+[sub_resource type="Resource" id="Tier_3"]
+script = ExtResource("2_tier")
+UpgradeCost = 125
+Hp = 8000.0
+KineticArmour = 400.0
+EnergyArmour = 0.0
+
+[resource]
+script = ExtResource("1_emp")
+Id = "emplacement.barricade"
+DisplayName = "Barricade"
+Kind = 1
+FootprintX = 1
+FootprintZ = 4
+Cost = 100
+Height = 2.2
+DeploySeconds = 3.0
+Tiers = Array[ExtResource("2_tier")]([SubResource("Tier_1"), SubResource("Tier_2"), SubResource("Tier_3")])

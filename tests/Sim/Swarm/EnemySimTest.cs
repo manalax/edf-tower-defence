@@ -24,7 +24,7 @@ public class EnemySimTest
         CorpseHp = 90f, CorpseRadius = 0.8f, CorpseMass = 1f, CorpseThickness = 0.5f,
         AggroRadius = 25f, LeashFactor = 1.5f, MeleeDamage = 90f, MeleeInterval = 1f, MeleeWindup = 0.25f, MeleeReach = 1.0f,
         AttackClipSeconds = 0.4f,
-        TargetPriority = new[] { Bulwark.Sim.Combat.TargetKind.Player, Bulwark.Sim.Combat.TargetKind.Squad, Bulwark.Sim.Combat.TargetKind.Emplacement, Bulwark.Sim.Combat.TargetKind.Fob },
+        TargetPriority = new[] { Bulwark.Sim.Combat.TargetKind.Player, Bulwark.Sim.Combat.TargetKind.Squad, Bulwark.Sim.Combat.TargetKind.Blocker, Bulwark.Sim.Combat.TargetKind.Fob },
     };
 
 #pragma warning disable GdUnit0501 // Godot math structs only

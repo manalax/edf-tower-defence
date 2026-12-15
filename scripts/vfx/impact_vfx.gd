@@ -45,6 +45,7 @@ func _ready() -> void:
 		combat.connect("FobHit", _on_fob_hit)
 		combat.connect("FobDestroyed", _on_fob_destroyed)
 		combat.connect("FobTurretDestroyed", _on_turret_destroyed)
+		combat.connect("EmplacementDestroyed", _on_emplacement_destroyed)
 	for i in POOL_SIZE:
 		_emitters.append(_make_emitter())
 	_light_timers.resize(LIGHT_POOL_SIZE)
@@ -213,6 +214,14 @@ func _on_fob_destroyed(position: Vector3) -> void:
 		var a := TAU * i / 10.0
 		_on_mech_hit(position + Vector3(cos(a) * 8.0, 2.0 + (i % 3) * 3.0, sin(a) * 6.0), Vector3(-cos(a), -1.0, -sin(a)), 0.0)
 	mech_hits -= 10
+
+
+var emplacement_explosions := 0
+
+
+func _on_emplacement_destroyed(position: Vector3) -> void:
+	emplacement_explosions += 1
+	_on_turret_destroyed(position)
 
 
 func _on_turret_destroyed(position: Vector3) -> void:

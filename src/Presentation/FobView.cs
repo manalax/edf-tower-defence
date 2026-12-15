@@ -23,21 +23,12 @@ public partial class FobView : Node3D
     public override void _Ready()
     {
         Bootstrap.Services.TryGet(out _fob);
-        var metal = new StandardMaterial3D { AlbedoColor = new Color(0.32f, 0.36f, 0.34f), Roughness = 0.6f };
-        var dark = new StandardMaterial3D { AlbedoColor = new Color(0.12f, 0.13f, 0.13f) };
-        var basis = Mesh(new CylinderMesh { TopRadius = 1.1f, BottomRadius = 1.3f, Height = 0.8f }, metal, new Vector3(0, 0.4f, 0));
-        AddChild(basis);
-        _head = new Node3D { Name = "Head", Position = new Vector3(0, 1.2f, 0) };
-        AddChild(_head);
-        _head.AddChild(Mesh(new BoxMesh { Size = new Vector3(1.4f, 0.8f, 1.4f) }, metal, Vector3.Zero));
-        _barrels = new Node3D { Name = "Barrels" };
-        _head.AddChild(_barrels);
-        _barrels.AddChild(Mesh(new BoxMesh { Size = new Vector3(0.18f, 0.18f, 2.2f) }, dark, new Vector3(0.28f, 0.05f, -1.4f)));
-        _barrels.AddChild(Mesh(new BoxMesh { Size = new Vector3(0.18f, 0.18f, 2.2f) }, dark, new Vector3(-0.28f, 0.05f, -1.4f)));
-        _meshes = new[] { basis, (MeshInstance3D)_head.GetChild(0), (MeshInstance3D)_barrels.GetChild(0), (MeshInstance3D)_barrels.GetChild(1) };
+        var (head, barrels, meshes) = TurretModel.Build(this);
+        _head = head;
+        _barrels = barrels;
+        _meshes = meshes;
     }
 
-    private static MeshInstance3D Mesh(Mesh mesh, Material mat, Vector3 pos) => new() { Mesh = mesh, MaterialOverride = mat, Position = pos };
 
     public override void _Process(double delta)
     {
@@ -58,12 +49,7 @@ public partial class FobView : Node3D
     private void SetWrecked(bool wrecked)
     {
         _wrecked = wrecked;
-        var overlay = wrecked ? new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.02f, 0.02f, 0.02f, 0.65f),
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-        } : null;
+        var overlay = wrecked ? TurretModel.WreckOverlay() : null;
         foreach (var m in _meshes) m.MaterialOverlay = overlay;
         if (_barrels is not null) _barrels.Rotation = wrecked ? new Vector3(-0.5f, 0f, 0.15f) : Vector3.Zero;
     }

@@ -18,10 +18,10 @@ using static GdUnit4.Assertions;
 [TestSuite]
 public class BuildServiceTest
 {
-    private static readonly BuildableTable Buildables = new(new[]
+    private static readonly EmplacementTable Buildables = new(new[]
     {
-        new BuildableStats { Id = "build.test_barricade", DisplayName = "B", FootprintX = 1, FootprintZ = 4, Cost = 100, Height = 2f },
-        new BuildableStats { Id = "build.test_turret", DisplayName = "T", FootprintX = 2, FootprintZ = 2, Cost = 300, Height = 2.5f },
+        new EmplacementStats { Id = "build.test_barricade", DisplayName = "B", FootprintX = 1, FootprintZ = 4, Cost = 100, Height = 2f },
+        new EmplacementStats { Id = "build.test_turret", DisplayName = "T", FootprintX = 2, FootprintZ = 2, Cost = 300, Height = 2.5f },
     });
 
     private sealed class Rig

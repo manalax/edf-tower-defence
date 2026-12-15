@@ -196,9 +196,9 @@ A squad belongs to the player who bought it, and only its owner can order it. Th
 - Rules: no overlap with other emplacements, terrain slope within the limit, and not on a player, squad or enemy (blocked while occupied).
 - Numbers *(tune, `data/rules/build_rules.tres`)*: every footprint cell ≤ 15° slope and ≤ 1.5 m height difference under the footprint; the emplacement rests at the average height. Footprints rotate in 90° steps. Mechs and live enemies on the footprint block it; corpses don't. Cells next to static props and the FOB are blocked.
 - **Sealing is allowed.** Barricades can fully block routes. Enemies will then **attack blockers** (§6.5).
-- **Sell:** refunds 50% *(tune)* of total spent (75% during prep phase).
+- **Sell:** refunds 50% *(tune)* of total spent (75% during prep phase). Both live in `data/rules/economy_rules.tres`; the prep rate applies once F5.1 adds the prep phase. Selling a still-deploying emplacement is allowed.
 - **Upgrade:** each emplacement has tiers **I → II → III**, which increase range, damage and HP.
-- Construction is **not** instant. An emplacement takes 3 s *(tune)* to deploy (it drops in from a supply drone), during which it is vulnerable and inactive.
+- Construction is **not** instant. An emplacement takes 3 s *(tune)* to deploy (it drops in from a supply drone), during which it is vulnerable and inactive. Its cells are reserved at once; it becomes solid to enemies when it lands. A destroyed emplacement explodes and frees its cells; nothing is refunded.
 
 ### 6.3 Team points (shared economy)
 - **Every enemy killed generates points** into a single **shared team pool**. Kills by players, emplacements and squads all count. Points arrive automatically with no pickups.
@@ -218,6 +218,11 @@ A squad belongs to the player who bought it, and only its owner can order it. Th
 | **Barricade** | Blocker (route shaping) | High HP, cheap. Re-routes the flow field. |
 | **Mine Cluster** | Consumable trap | Triggers once, then is spent. Does not block. |
 | **Repair Station** | Support | Slowly heals player mechs, squads and adjacent emplacements in range. Does not revive. |
+
+Numbers *(tune, `data/emplacements/`)*:
+- **Autocannon** (2×2): 300 pts, upgrades 200 → 350. Range 40 / 45 / 50 m, 3 / 4 / 5 shots/s of 40 / 50 / 60 kinetic, HP 1,500 / 2,200 / 3,000. Shoots the in-range enemy closest to the FOB.
+- **Barricade** (1×4): 100 pts, upgrades 75 → 125. HP 3,000 / 5,000 / 8,000, kinetic armour 200 / 300 / 400.
+- Upgrades keep the emplacement's HP fraction. Kills by an emplacement are credited to it (and to its builder in the stats).
 
 Emplacements have HP, can be targeted by enemies, and are destroyed at 0 HP. Which types are available in a mission comes from the players' **unlocked emplacement types**: the union of all players' unlocks in co-op.
 
@@ -466,6 +471,8 @@ Agreed with the owner during the design interview (2026-12-10):
 - Team points (F3.2): scale in tens (Skitter 5, Spitter 10, start 500); `EconomyRules` = starting points, kill-point multiplier, sell refund 0.75 (no player-count scaling); per-source earnings tracked; HUD PTS counter + "+N" popups for your own kills only; debug F12 +1,000. Agreed 2026-12-14.
 
 - Build grid (F3.3): until Command View's build UI (F4.3) a temporary in-mech build mode (B toggles, R rotates, 1/2 pick, LMB places, X removes in debug) with unlimited range; accepted requests create placeholder structures that occupy cells and spend points (F3.4 makes them real emplacements); test footprints 2×2 turret (300) and 1×4 barricade (100); slope ≤ 15° and ≤ 1.5 m spread; mechs and enemies block placement as written, corpses don't; build zones always show a faint outline, the grid lights up near the ghost. Agreed 2026-12-15.
+
+- Emplacements (F3.4): sell 50% of total spent (75% in prep, from F5.1); Autocannon and Barricade numbers as in §6.4 ("balanced" / "cheap wall"); a supply drone drops each one over 3 s (cells reserved, vulnerable, inactive); once landed every footprint is solid to enemies (flow-field blocker with breach cost 0 until F3.5); destroyed → explosion, cells freed, no refund; barricades are a new Blocker target kind and Skitter/Spitter priorities are now Player, Squad, Blocker, Fob (turrets are ignored); kill credit per emplacement, rolled up to the builder; build mode U upgrades, X sells. Agreed 2026-12-15.
 
 ## 18. Open Questions
 Add questions here instead of deciding them silently. Remove them once the owner answers (and add the answer to §17).

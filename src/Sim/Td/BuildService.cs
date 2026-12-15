@@ -74,7 +74,7 @@ public sealed class BuildService : IOccupancy
     private CostField? _builtFor;
     private int _builtVersion = -1;
 
-    public BuildService(SimWorld world, FlowFieldService? flow, EventBus? events, BuildableTable buildables, BuildRules rules)
+    public BuildService(SimWorld world, FlowFieldService? flow, EventBus? events, EmplacementTable buildables, BuildRules rules)
     {
         _world = world ?? throw new ArgumentNullException(nameof(world));
         _flow = flow;
@@ -83,7 +83,7 @@ public sealed class BuildService : IOccupancy
         Rules = rules;
     }
 
-    public BuildableTable Buildables { get; }
+    public EmplacementTable Buildables { get; }
 
     public BuildRules Rules { get; }
 
@@ -154,8 +154,18 @@ public sealed class BuildService : IOccupancy
     {
         var grid = Grid;
         if (grid?.StructureAt(x, z) is not { } s) return false;
-        grid.Remove(s.Id);
-        _events?.Publish(new StructureRemoved(s.Id, s.Centre));
+        return RemoveStructure(s.Id);
+    }
+
+    /// <summary>Frees a structure's cells and publishes <see cref="StructureRemoved"/> (sold, destroyed, debug).</summary>
+    public bool RemoveStructure(int id)
+    {
+        var grid = Grid;
+        if (grid is null) return false;
+        PlacedStructure? found = null;
+        foreach (var s in grid.Structures) if (s.Id == id) { found = s; break; }
+        if (found is null || !grid.Remove(id)) return false;
+        _events?.Publish(new StructureRemoved(found.Id, found.Centre));
         return true;
     }
 

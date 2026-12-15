@@ -15,32 +15,64 @@ public readonly record struct BuildRules
     public static BuildRules Default => new() { MaxSlopeDegrees = 15f, MaxHeightSpread = 1.5f };
 }
 
-/// <summary>A placeable thing (pure copy of <c>BuildableDef</c>).</summary>
-public readonly record struct BuildableStats
+public enum EmplacementKind : byte
+{
+    Turret = 0,
+    Barricade = 1,
+}
+
+/// <summary>Per-tier emplacement numbers (F3.4; tier I = index 0).</summary>
+public readonly record struct EmplacementTier
+{
+    /// <summary>Points to reach this tier from the previous one (0 for tier I).</summary>
+    public int UpgradeCost { get; init; }
+    public float Hp { get; init; }
+    public float KineticArmour { get; init; }
+    public float EnergyArmour { get; init; }
+    public float Range { get; init; }
+    public float FireInterval { get; init; }
+    public float Damage { get; init; }
+    public float ProjectileSpeed { get; init; }
+
+    /// <summary>Random cone half-angle per shot, rad.</summary>
+    public float Spread { get; init; }
+
+    public float Impulse { get; init; }
+}
+
+/// <summary>A placeable emplacement (pure copy of <c>EmplacementDef</c>, F3.3/F3.4).</summary>
+public readonly record struct EmplacementStats
 {
     public string Id { get; init; }
     public string DisplayName { get; init; }
+    public EmplacementKind Kind { get; init; }
     public int FootprintX { get; init; }
     public int FootprintZ { get; init; }
     public int Cost { get; init; }
     public float Height { get; init; }
+    public float DeploySeconds { get; init; }
+
+    /// <summary>Tiers I..III (null in grid-only tests).</summary>
+    public EmplacementTier[]? Tiers { get; init; }
+
+    public int TierCount => Tiers?.Length ?? 0;
 }
 
-/// <summary>Buildables by a compact index (sorted by string id, like <c>EnemyTypeTable</c>).</summary>
-public sealed class BuildableTable
+/// <summary>Emplacements by a compact index (sorted by string id, like <c>EnemyTypeTable</c>).</summary>
+public sealed class EmplacementTable
 {
-    private readonly BuildableStats[] _items;
+    private readonly EmplacementStats[] _items;
 
-    public BuildableTable(IEnumerable<BuildableStats> items)
+    public EmplacementTable(IEnumerable<EmplacementStats> items)
     {
-        var list = new List<BuildableStats>(items);
+        var list = new List<EmplacementStats>(items);
         list.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
         _items = list.ToArray();
     }
 
     public int Count => _items.Length;
 
-    public ref readonly BuildableStats this[int index] => ref _items[index];
+    public ref readonly EmplacementStats this[int index] => ref _items[index];
 
     public int IndexOf(string id)
     {

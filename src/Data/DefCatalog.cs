@@ -112,11 +112,11 @@ public sealed class DefCatalog
         TryGet<BuildRulesDef>(BuildRulesId, out var def) ? def.ToRules() : Bulwark.Sim.Td.BuildRules.Default;
 
     /// <summary>All buildables (F3.3), indexed by sorted id.</summary>
-    public Bulwark.Sim.Td.BuildableTable BuildBuildableTable()
+    public Bulwark.Sim.Td.EmplacementTable BuildEmplacementTable()
     {
-        var list = new List<Bulwark.Sim.Td.BuildableStats>();
-        foreach (var def in All<BuildableDef>()) list.Add(def.ToStats());
-        return new Bulwark.Sim.Td.BuildableTable(list);
+        var list = new List<Bulwark.Sim.Td.EmplacementStats>();
+        foreach (var def in All<EmplacementDef>()) list.Add(def.ToStats());
+        return new Bulwark.Sim.Td.EmplacementTable(list);
     }
 
     /// <summary>Builds a mech from part IDs. Throws <see cref="KeyNotFoundException"/> for unknown IDs.</summary>

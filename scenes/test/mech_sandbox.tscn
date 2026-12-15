@@ -20,7 +20,7 @@
 
 [ext_resource type="Script" path="res://src/Presentation/FobView.cs" id="17_fobview"]
 
-[ext_resource type="Script" path="res://src/Presentation/StructureView.cs" id="18_structures"]
+[ext_resource type="Script" path="res://src/Presentation/EmplacementView.cs" id="18_structures"]
 [ext_resource type="Script" path="res://src/Presentation/BuildZoneView.cs" id="19_zones"]
 [ext_resource type="Script" path="res://scripts/ui/build_mode.gd" id="20_buildmode"]
 
@@ -79,7 +79,7 @@ script = ExtResource("15_globs")
 [node name="FobView" type="Node3D" parent="."]
 script = ExtResource("17_fobview")
 
-[node name="StructureView" type="Node3D" parent="."]
+[node name="EmplacementView" type="Node3D" parent="."]
 script = ExtResource("18_structures")
 
 [node name="BuildZoneView" type="Node3D" parent="."]
