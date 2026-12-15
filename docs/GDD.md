@@ -160,6 +160,7 @@ The host always has **Full**. Every player can open Command View to see the tact
 - The game **does not pause** (co-op).
 - The player's mech enters **Hold mode**: it stands still, and its FCS auto-fires arm weapons at enemies inside lock range (no shoulder weapons, no boost). The mech is vulnerable. Using Command View is a risk/reward choice.
 - The HUD shows the player's own AP prominently, and a warning flashes when the mech takes damage. Leaving Command View is one button press.
+- As built (F4.2): Hold targets anything within the body's lock range in 360°, enemies attacking the mech first, then the nearest, skipping enemies without a clear line (terrain, props, the FOB, barricades). The mech turns at its normal rate and fires both arms with lead once turned far enough; energy arm weapons only fire above 40% energy (it never redlines itself). Taking damage flashes `MECH UNDER ATTACK` with a red edge flash and a pulsing AP readout; below 30% AP it becomes `MECH CRITICAL — M to return`. The game never pulls you out.
 
 ### 5.3 Camera & UI
 - Orthographic-ish top-down camera (a perspective camera with a narrow FOV is fine). Pan with WASD, edge-scroll or right stick. Zoom with the wheel. It can rotate in 90° steps.
@@ -479,6 +480,8 @@ Agreed with the owner during the design interview (2026-12-10):
 - Blockers (F3.5): only barricades block routes (40 m/cell); turrets are solid but walked around (400 m/cell); AttackBlocker hits whatever blocker is in the way; the F3.4 Blocker aggro priority is removed (Skitter/Spitter priorities: Player, Squad, Fob) so short walls funnel rather than bait; Spitters shell blockers on their route from range. Agreed 2026-12-15.
 
 - Command View (F4.1): M toggles; perspective 25° FOV at 60° pitch, 40–260 m; until F4.2 the mech stands still and holds fire; heatmap above 120 m, dots below; overlays: route arrows, range rings, player/FOB/turret/spawn markers; normal world, desaturated; compact HUD. F3.6 skipped for now. Agreed 2026-12-15.
+
+- Hold mode (F4.2): 360° targeting, attackers first then nearest; both arms, energy weapons only above 40% energy, no shoulder/boost; line of sight checked against terrain, props and barricades; warnings only (no auto-exit); a separate `HoldModeCommand` tells the host; no target line in Command View. Agreed 2026-12-15.
 
 ## 18. Open Questions
 Add questions here instead of deciding them silently. Remove them once the owner answers (and add the answer to §17).

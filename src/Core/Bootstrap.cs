@@ -63,6 +63,7 @@ public partial class Bootstrap : Node
         Services.Register(mechs);
         MechCommands.Register(dispatcher, mechs);
         DebugMechCommands.Register(dispatcher, mechs, OS.IsDebugBuild());
+        HoldCommands.Register(dispatcher, mechs);
 
         var world = new SimWorld();
         Services.Register(world);
@@ -258,6 +259,9 @@ public partial class Bootstrap : Node
     public static bool CommandViewActive { get; set; }
 
     public void SetCommandViewActive(bool active) => CommandViewActive = active;
+
+    /// <summary>F4.2: tells the host the local pilot's mech should hold and auto-defend (on Command View enter/exit).</summary>
+    public void SendHoldMode(bool on) => Services.Get<CommandSender>().Send(new HoldModeCommand { On = (byte)(on ? 1 : 0) });
 
     public bool IsCommandViewActive() => CommandViewActive;
 

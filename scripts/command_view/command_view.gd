@@ -48,6 +48,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if active and _bootstrap != null:
 		_bootstrap.SetCommandViewActive(false)
+		_bootstrap.SendHoldMode(false)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -95,6 +96,7 @@ func enter() -> void:
 	_camera.current = true
 	active = true
 	_bootstrap.SetCommandViewActive(true)
+	_bootstrap.SendHoldMode(true)  # F4.2: the mech auto-defends while we're up here
 	_set_env_adjust(true)
 	var zones := get_node_or_null(^"../BuildZoneView")
 	if zones:
@@ -108,6 +110,7 @@ func exit() -> void:
 		return
 	active = false
 	_bootstrap.SetCommandViewActive(false)
+	_bootstrap.SendHoldMode(false)
 	_set_env_adjust(false)
 	var zones := get_node_or_null(^"../BuildZoneView")
 	if zones:

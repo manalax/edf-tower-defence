@@ -82,16 +82,36 @@ func _draw_panel() -> void:
 		_panel.draw_rect(Rect2(s + Vector2(-24, 12), Vector2(48 * frac, 4)), HudStyle.CYAN if frac >= 0.3 else HudStyle.RED)
 		markers.players += 1
 
-	# Own AP, big, bottom-left (GDD §5.2).
+	# Own AP, big, bottom-left (GDD §5.2), and the Hold-mode danger warnings (F4.2).
 	var mech: Object = _bootstrap.GetLocalMech()
 	var ap_text := ""
+	var alert := false
+	var critical := false
 	if mech != null:
 		var ap: float = mech.GetAP()
 		var ap_max: float = maxf(mech.GetMaxAP(), 1.0)
 		ap_text = "%d" % roundi(ap)
-		var col := HudStyle.RED if ap / ap_max < 0.3 else HudStyle.CYAN
+		critical = ap / ap_max < 0.3 and not mech.IsMechDowned()
+		var hits: Array = _bootstrap.GetRecentDamage(mech.PeerId)
+		for h in hits:
+			if h[3] < 1500.0:
+				alert = true
+				break
+		var col := HudStyle.RED if critical else HudStyle.CYAN
+		var pulse := (alert or critical) and not HudStyle.blink(0.15 if critical else 0.3)
+		if pulse:
+			col = Color(col, 0.45)
 		HudStyle.draw_text(_panel, Vector2(36, vp.y - 70), "AP", HudStyle.FONT_SMALL, HudStyle.CYAN_DIM)
 		HudStyle.draw_text(_panel, Vector2(70, vp.y - 56), ap_text, HudStyle.FONT_BIG + 8, col)
+		HudStyle.draw_text(_panel, Vector2(36, vp.y - 100), "HOLD" if mech.HoldMode else "", HudStyle.FONT_SMALL, HudStyle.CYAN)
+		if alert or critical:
+			var text := "MECH CRITICAL — M to return" if critical else "MECH UNDER ATTACK"
+			if HudStyle.blink(0.15 if critical else 0.35):
+				HudStyle.draw_text(_panel, Vector2(0, 150), text, HudStyle.FONT_MED + 4, HudStyle.RED, HORIZONTAL_ALIGNMENT_CENTER, vp.x)
+			var strength := 0.5 if critical else 0.3
+			if not HudStyle.blink(0.2):
+				strength *= 0.5
+			_edge_flash(vp, strength)
 
 	var tag := "COMMAND VIEW — M exit · Q/E rotate · R routes"
 	HudStyle.draw_text(_panel, Vector2(36, 48), tag, HudStyle.FONT_MED, HudStyle.CYAN)
@@ -106,4 +126,18 @@ func _draw_panel() -> void:
 	HudStyle.draw_text(_panel, c + north * 1.35 - Vector2(6, -6), "N", HudStyle.FONT_SMALL, HudStyle.RED)
 	HudStyle.draw_text(_panel, Vector2(vp.x - 130, 130), "%d m" % roundi(dist), HudStyle.FONT_SMALL, HudStyle.CYAN, HORIZONTAL_ALIGNMENT_CENTER, 120)
 
-	state = {"visible": true, "cv_tag": tag, "ap_text": ap_text, "players": markers.players, "fob": markers.fob, "spawns": markers.spawns}
+	state = {"visible": true, "cv_tag": tag, "ap_text": ap_text, "players": markers.players, "fob": markers.fob, "spawns": markers.spawns,
+		"mech_alert": alert, "mech_critical": critical}
+
+
+func _edge_flash(vp: Vector2, strength: float) -> void:
+	var steps := 5
+	for i in steps:
+		var t := float(i) / steps
+		var c := Color(0.8, 0.05, 0.03, strength * (1.0 - t))
+		var w := 14.0
+		var o := t * 70.0
+		_panel.draw_rect(Rect2(o, o, vp.x - 2.0 * o, w), c)
+		_panel.draw_rect(Rect2(o, vp.y - o - w, vp.x - 2.0 * o, w), c)
+		_panel.draw_rect(Rect2(o, o + w, w, vp.y - 2.0 * (o + w)), c)
+		_panel.draw_rect(Rect2(vp.x - o - w, o + w, w, vp.y - 2.0 * (o + w)), c)

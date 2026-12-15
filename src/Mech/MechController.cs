@@ -19,7 +19,7 @@ using Godot;
 /// the mech inert and unregistered, so the host rejects its pilot's commands.</para>
 /// </summary>
 public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHost, Bulwark.Sim.Corpses.IBodyPusher, Bulwark.Sim.Combat.IAggroTarget,
-    IDownable, Commands.IDebugRepairable
+    IDownable, Commands.IDebugRepairable, Commands.IHoldable
 {
     public const uint LayerTerrain = 1u << 0;
     public const uint LayerStaticWorld = 1u << 1;
@@ -211,6 +211,88 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
     private Node3D? Visual => GetNodeOrNull<Node3D>("Visual");
 
     private CollisionShape3D? BodyShape => GetNodeOrNull<CollisionShape3D>("Shape");
+
+    // ---- Hold mode (F4.2, GDD §5.2) ----
+
+    /// <summary>True while the pilot is in Command View: the mech stands still and auto-defends.</summary>
+    public bool HoldMode { get; private set; }
+
+    /// <summary>Net id of the enemy Hold mode is engaging (0 = none).</summary>
+    public int HoldTargetNetId { get; private set; }
+
+    public const float HoldRetargetInterval = 0.25f;
+
+    private float _holdRetarget;
+    private readonly int[] _holdScratch = new int[512];
+    private Func<Vector3, Vector3, bool>? _holdClear;
+
+    public void SetHoldMode(bool on)
+    {
+        if (HoldMode == on) return;
+        HoldMode = on;
+        HoldTargetNetId = 0;
+        _holdRetarget = 0f;
+        // Stand still, hold fire until a target is chosen (and, on exit, until the pilot's next command).
+        _intent = new MechIntent { AimYaw = _intent.AimYaw, AimPitch = _intent.AimPitch, AimPoint = _intent.AimPoint };
+        _jumpRequested = _quickBoostRequested = _fireShoulderRequested = _reloadRequested = _cycleLockRequested = false;
+    }
+
+    /// <summary>Picks / keeps a target and writes the intent: aim at its lead point, fire arms when lined up.</summary>
+    private void StepHold(float dt)
+    {
+        var enemies = _enemies;
+        var intent = new MechIntent { AimYaw = _intent.AimYaw, AimPitch = _intent.AimPitch, AimPoint = _intent.AimPoint };
+        if (enemies is null || Assembly is null || !_kd.CanAct) { _intent = intent; return; }
+        var basis = Basis.FromEuler(new Vector3(0f, _state.BodyYaw, 0f));
+        var head = GlobalPosition + basis * Assembly.Body.HeadCameraOffset;
+        float range = Assembly.Body.LockRange;
+        _holdClear ??= HoldLineClear;
+
+        int slot = HoldTargetNetId != 0 ? enemies.SlotOf((ushort)HoldTargetNetId) : -1;
+        if (slot >= 0 && enemies.Position[slot].DistanceTo(head) > range) slot = -1;
+        _holdRetarget -= dt;
+        if (_holdRetarget <= 0f || slot < 0)
+        {
+            _holdRetarget = HoldRetargetInterval;
+            slot = HoldTargeting.Pick(enemies, head, range, TargetId, _holdClear, _holdScratch);
+            HoldTargetNetId = slot >= 0 ? enemies.NetId[slot] : 0;
+        }
+        if (slot < 0) { _intent = intent; return; }
+
+        var primary = _weapons?.Weapon(WeaponSlot.RightArm) ?? _weapons?.Weapon(WeaponSlot.LeftArm);
+        float speed = primary?.ProjectileSpeed ?? 300f;
+        var lead = Ballistics.InterceptPoint(head, enemies.Position[slot], enemies.Velocity[slot], speed);
+        var d = lead - head;
+        intent.AimYaw = MathF.Atan2(-d.X, -d.Z);
+        intent.AimPitch = Math.Clamp(MathF.Atan2(d.Y, MathF.Sqrt(d.X * d.X + d.Z * d.Z)), -Stats.PitchLimit, Stats.PitchLimit);
+        intent.AimPoint = lead;
+        // Arms fire once the body has turned within the aim-lead limit of the target.
+        bool lined = MathF.Abs(MechMotor.AngleDelta(_state.BodyYaw, intent.AimYaw)) <= Stats.MaxAimLead;
+        float frac = _energy.Fraction(EnergyStats);
+        intent.FireRight = lined && _weapons?.Weapon(WeaponSlot.RightArm) is { } r && (!r.IsEnergyWeapon || HoldTargeting.CanFireEnergy(frac));
+        intent.FireLeft = lined && _weapons?.Weapon(WeaponSlot.LeftArm) is { } l && (!l.IsEnergyWeapon || HoldTargeting.CanFireEnergy(frac));
+        _intent = intent;
+    }
+
+    /// <summary>Line of sight for Hold targeting: terrain, static props (incl. the FOB) and barricade cells.</summary>
+    private bool HoldLineClear(Vector3 from, Vector3 to)
+    {
+        if (_world?.HeightField is { } hf && hf.IntersectSegment(from, to, out float _)) return false;
+        if (_world?.Statics is { } statics && statics.Raycast(from, to, out _, out _)) return false;
+        if (_world?.Flow is { } flow)
+        {
+            var g = flow.Grid;
+            float len = new Vector2(to.X - from.X, to.Z - from.Z).Length();
+            int steps = Math.Max(1, (int)(len / g.CellSize));
+            for (int i = 1; i < steps; i++)
+            {
+                var p = from.Lerp(to, (float)i / steps);
+                if (p.X < g.OriginX || p.Z < g.OriginZ || p.X >= g.MaxX || p.Z >= g.MaxZ) continue;
+                if (flow.Kind[g.IndexOf(p.X, p.Z)] == Bulwark.Sim.Flow.CellKind.Blocker) return false;
+            }
+        }
+        return true;
+    }
 
     // ---- Downed (F2.9, GDD §3.7) ----
 
@@ -517,6 +599,7 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
 
     public void SetIntent(in MechIntent intent)
     {
+        if (HoldMode) return; // F4.2: the host drives aim and fire while the pilot is in Command View
         _intent = intent;
         _jumpRequested |= intent.Jump;
         _quickBoostRequested |= intent.QuickBoost;
@@ -632,6 +715,7 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
     public void StepWeapons(float dt, ProjectilePool pool)
     {
         if (_weapons is null || !Launched) return;
+        if (HoldMode && !IsDowned) StepHold(dt);
         if (IsDowned)
         {
             _hasLeadPoint = false;
