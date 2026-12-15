@@ -21,6 +21,9 @@ public partial class EmplacementDef : DefBase
     /// <summary>Supply-drone drop before it's active, s (GDD §6.2).</summary>
     [Export] public float DeploySeconds { get; set; } = 3f;
 
+    /// <summary>Extra route length, m, for enemies crossing one footprint cell (GDD §6.5; F3.5). Barricades ≈ 40.</summary>
+    [Export] public float BreachCost { get; set; } = 40f;
+
     /// <summary>Exactly three tiers, I → III.</summary>
     [Export] public Godot.Collections.Array<EmplacementTierDef> Tiers { get; set; } = new();
 
@@ -31,7 +34,7 @@ public partial class EmplacementDef : DefBase
         return new EmplacementStats
         {
             Id = Id, DisplayName = DisplayName, Kind = Kind, FootprintX = FootprintX, FootprintZ = FootprintZ, Cost = Cost,
-            Height = Height, DeploySeconds = DeploySeconds, Tiers = tiers,
+            Height = Height, DeploySeconds = DeploySeconds, BreachCost = BreachCost, Tiers = tiers,
         };
     }
 
@@ -42,6 +45,7 @@ public partial class EmplacementDef : DefBase
         if (Cost < 0) p.Add("Cost must be >= 0.");
         Positive(p, nameof(Height), Height);
         NonNegative(p, nameof(DeploySeconds), DeploySeconds);
+        NonNegative(p, nameof(BreachCost), BreachCost);
         if (Tiers.Count != 3) { p.Add("Tiers must have exactly 3 entries."); return; }
         for (int i = 0; i < 3; i++)
         {

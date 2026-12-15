@@ -25,7 +25,7 @@ public class EmplacementSimTest
     internal static EmplacementStats Autocannon => new()
     {
         Id = "emplacement.autocannon", DisplayName = "AC", Kind = EmplacementKind.Turret, FootprintX = 2, FootprintZ = 2, Cost = 300,
-        Height = 2.5f, DeploySeconds = 3f,
+        Height = 2.5f, DeploySeconds = 3f, BreachCost = 400f,
         Tiers = new[]
         {
             new EmplacementTier { UpgradeCost = 0, Hp = 1500, Range = 40, FireInterval = 1f / 3f, Damage = 40, ProjectileSpeed = 300, Spread = 0.01f, Impulse = 1.5f },
@@ -37,7 +37,7 @@ public class EmplacementSimTest
     internal static EmplacementStats Barricade => new()
     {
         Id = "emplacement.barricade", DisplayName = "Wall", Kind = EmplacementKind.Barricade, FootprintX = 1, FootprintZ = 4, Cost = 100,
-        Height = 2.2f, DeploySeconds = 3f,
+        Height = 2.2f, DeploySeconds = 3f, BreachCost = 40f,
         Tiers = new[]
         {
             new EmplacementTier { UpgradeCost = 0, Hp = 3000, KineticArmour = 200 },
@@ -66,13 +66,15 @@ public class EmplacementSimTest
         public readonly int AutocannonType, BarricadeType;
         public readonly Vector3 Goal = new(0, 0, -45);
 
-        public Rig()
+        public readonly EnemyProjectiles Globs;
+
+        public Rig(System.Action<CostField>? statics = null, EnemyStats[]? enemyTypes = null)
         {
             var hf = BuildGridTest.Terrain();
             World.SetMap(hf, null);
             World.SetObjectives(Goal, 6f, new[] { new Vector3(0, 0, 40) });
             World.SetBuildZones(new[] { BuildGridTest.Zone });
-            var types = new EnemyTypeTable(new[] { EnemySimTest.Skitter });
+            var types = new EnemyTypeTable(enemyTypes ?? new[] { EnemySimTest.Skitter });
             Enemies = new EnemySim(types, World, Events) { Targets = Targets };
             Corpses = new CorpseSim(types, World, Events) { Enemies = Enemies };
             Enemies.Piles = Corpses;
@@ -82,7 +84,9 @@ public class EmplacementSimTest
             };
             Points = new TeamPoints(Events, types, EconomyRules.Default);
             Flow = new FlowFieldService(World);
-            Flow.SetMap(new CostField(FlowGrid.Over(hf)), Goal.X, Goal.Z, 6f);
+            var cost = new CostField(FlowGrid.Over(hf));
+            statics?.Invoke(cost);
+            Flow.SetMap(cost, Goal.X, Goal.Z, 6f);
             Flow.WaitForPending();
             Flow.SimTick(0, Dt);
             var table = new EmplacementTable(new[] { Autocannon, Barricade });
@@ -93,6 +97,9 @@ public class EmplacementSimTest
             {
                 Targets = Targets, Flow = Flow, Enemies = Enemies, Pool = Pool, Points = Points,
             };
+            Enemies.Blockers = Emplacements;
+            Globs = new EnemyProjectiles(World, Events) { Targets = Targets, Enemies = Enemies, Corpses = Corpses };
+            Enemies.ProjectileSpawner = Globs;
             var transport = new LoopbackTransport();
             var registry = CommandCatalog.CreateRegistry();
             var dispatcher = new CommandDispatcher(registry, Events);
@@ -112,6 +119,7 @@ public class EmplacementSimTest
             Corpses.Step(Dt);
             Emplacements.SimTick(0, Dt);
             Projectiles.Step(Dt);
+            Globs.SimTick(0, Dt);
         }
 
         public void Ticks(int n)
@@ -243,30 +251,31 @@ public class EmplacementSimTest
     }
 
     [TestCase]
-    public void BarricadeBlocksAndGetsBittenTurretsAreIgnored()
+    public void OpenFieldWallIsWalkedAroundNotBitten()
     {
         var rig = new Rig();
-        // A wall across the straight route north → south at z ≈ −30 (rotated: 8 m along X), and a turret to the side.
+        // An 8 m wall across the straight route in open ground: the detour is cheaper than the 40 m breach (F3.5).
         var wall = rig.Place(rig.BarricadeType, 0, -30, 1);
-        rig.Points.Award(1000, PointsReason.Debug, 1);
-        var ac = rig.Place(rig.AutocannonType, 14, -30);
         rig.FinishDeploy();
         AssertThat(rig.Targets.ById(EmplacementSim.TargetIdBase + wall.Id)!.Kind).IsEqual(TargetKind.Blocker);
-        ac.Hp = 1e9f; // the turret's rounds would thin the crowd; it must survive regardless
         for (int i = 0; i < 6; i++) rig.Enemies.Spawn(0, new Vector3(-2 + i * 0.8f, 0, -20));
         float wallZ = wall.Centre.Z;
-        for (int t = 0; t < 8 * 30; t++)
+        bool passed = false;
+        for (int t = 0; t < 10 * 30; t++)
         {
             rig.Tick();
             for (int k = 0; k < rig.Enemies.Count; k++)
             {
                 int s = rig.Enemies.ActiveSlot(k);
                 var p = rig.Enemies.Position[s];
-                AssertThat(rig.Enemies.TargetId[s]).IsNotEqual(EmplacementSim.TargetIdBase + ac.Id);
-                if (System.MathF.Abs(p.X - wall.Centre.X) < 3.5f) AssertThat(p.Z).IsGreater(wallZ - 1.0f); // never through
+                AssertThat(rig.Enemies.TargetId[s]).IsNotEqual(EmplacementSim.TargetIdBase + wall.Id);
+                if (System.MathF.Abs(p.X - wall.Centre.X) < 3.5f && p.Z < wallZ - 1f && p.Z > wallZ - 3f)
+                    AssertThat(System.MathF.Abs(p.X - wall.Centre.X)).IsGreater(4f); // never through it
+                passed |= p.Z < wallZ - 6f;
             }
         }
-        AssertThat(wall.Hp).IsLess(3000f); // bitten
+        AssertThat(passed).IsTrue();
+        AssertThat(wall.Hp).IsEqual(3000f);
     }
 #pragma warning restore GdUnit0501
 }

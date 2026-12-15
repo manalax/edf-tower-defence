@@ -56,6 +56,13 @@ public interface IAggroTarget
     Vector2 FootprintHalfExtents => Vector2.Zero;
 }
 
+/// <summary>Which aggro target (a landed emplacement) blocks a flow-field cell (F3.5 AttackBlocker).</summary>
+public interface IBlockerLookup
+{
+    /// <summary>Aggro target id of the blocker occupying <paramref name="cellIndex"/>, or 0.</summary>
+    int TargetIdAt(int cellIndex);
+}
+
 /// <summary>Footprint maths for aggro targets: cylinders and rounded boxes (F3.1).</summary>
 public static class AggroGeometry
 {

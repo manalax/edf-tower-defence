@@ -182,6 +182,8 @@ public partial class Bootstrap : Node
         Clock.Register(emplacements, EmplacementSim.TickOrder);
         EmplacementCommands.Register(dispatcher, emplacements);
         Debug.AddProvider("Build", "emplacements", () => emplacements.Count);
+        enemies.Blockers = emplacements; // F3.5 AttackBlocker
+        Debug.AddProvider("Swarm", "attacking blockers", () => enemies.BlockerAttackers);
         Debug.AddProvider("Points", "earned by emplacements", () => points.EarnedByEmplacements);
 
         // FOB (F3.1): HP, built-in turret; enemies attack it as an aggro target.

@@ -52,6 +52,9 @@ public readonly record struct EmplacementStats
     public float Height { get; init; }
     public float DeploySeconds { get; init; }
 
+    /// <summary>Flow-field breach cost per footprint cell, m (F3.5).</summary>
+    public float BreachCost { get; init; }
+
     /// <summary>Tiers I..III (null in grid-only tests).</summary>
     public EmplacementTier[]? Tiers { get; init; }
 

@@ -122,11 +122,12 @@ public sealed class EmplacementTarget : IAggroTarget
 /// <summary>
 /// Emplacements (F3.4, GDD §6.2/§6.4): created from <see cref="StructurePlaced"/>, they deploy for
 /// <c>DeploySeconds</c> (targetable, inactive), then turrets fight through a <see cref="TurretBrain"/> and every
-/// footprint becomes a flow-field blocker (breach cost 0 until F3.5: solid to movement, routes unchanged).
+/// footprint becomes a flow-field blocker at its <c>BreachCost</c> (F3.5: barricades ≈ 40 m, turrets 400 m, so routes
+/// avoid turrets and only breach walls when it's cheaper than the detour).
 /// Upgrades, sales (refund of total spent) and destruction free the grid cells through <see cref="BuildService"/>.
 /// Kill credit: source id <see cref="SourceIdOf"/>, owned by the builder. Pure host service.
 /// </summary>
-public sealed class EmplacementSim : ISimTickable
+public sealed class EmplacementSim : ISimTickable, IBlockerLookup
 {
     public const int TickOrder = 60;
 
@@ -136,8 +137,6 @@ public sealed class EmplacementSim : ISimTickable
     /// <summary>Flow-field blocker ids: base + structure id.</summary>
     public const int BlockerIdBase = 100_000;
 
-    /// <summary>Until F3.5: footprints are solid to movement but cost nothing extra in the integration field.</summary>
-    public const float BreachCost = 0f;
 
     public const float RetargetInterval = 0.2f;
     public static readonly float TurnRate = Mathf.DegToRad(240f);
@@ -179,6 +178,15 @@ public sealed class EmplacementSim : ISimTickable
     public static int SourceIdOf(int id) => -(1000 + id);
 
     public Emplacement? Get(int id) => _byId.TryGetValue(id, out var e) ? e : null;
+
+    /// <summary>Aggro target id of the landed emplacement occupying flow cell <paramref name="cellIndex"/>, or 0 (F3.5).</summary>
+    public int TargetIdAt(int cellIndex)
+    {
+        var grid = _build.Grid;
+        if (grid is null || (uint)cellIndex >= (uint)grid.Occupant.Length) return 0;
+        int id = grid.Occupant[cellIndex];
+        return id != 0 && _byId.TryGetValue(id, out var e) && e.Deployed ? e.Target.TargetId : 0;
+    }
 
     private void OnPlaced(in StructurePlaced p)
     {
@@ -246,7 +254,7 @@ public sealed class EmplacementSim : ISimTickable
     private void Land(Emplacement e)
     {
         e.DeployLeft = 0f;
-        if (Flow?.Cost is not null) Flow.SetBlocker(BlockerIdBase + e.Id, e.Cells, BreachCost);
+        if (Flow?.Cost is not null) Flow.SetBlocker(BlockerIdBase + e.Id, e.Cells, e.Stats.BreachCost);
         _events?.Publish(new EmplacementDeployed(e.Id, e.Centre));
     }
 

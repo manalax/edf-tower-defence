@@ -52,4 +52,5 @@ FootprintZ = 2
 Cost = 300
 Height = 2.5
 DeploySeconds = 3.0
+BreachCost = 400.0
 Tiers = Array[ExtResource("2_tier")]([SubResource("Tier_1"), SubResource("Tier_2"), SubResource("Tier_3")])

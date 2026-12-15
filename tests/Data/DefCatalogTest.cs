@@ -45,8 +45,10 @@ public class DefCatalogTest
         AssertThat(bar.Kind).IsEqual(Bulwark.Sim.Td.EmplacementKind.Barricade);
         AssertThat(bar.Tiers![2].Hp).IsEqual(8000f);
         var prio = catalog.Get<EnemyDef>("enemy.skitter").ToStats().TargetPriority!;
-        AssertThat(System.Array.IndexOf(prio, Bulwark.Sim.Combat.TargetKind.Blocker)).IsGreaterEqual(0);
-        AssertThat(System.Array.IndexOf(prio, Bulwark.Sim.Combat.TargetKind.Emplacement)).IsEqual(-1);
+        // F3.5: blockers are attacked when they're on the route (AttackBlocker), not through aggro priorities.
+        AssertThat(prio).IsEqual(new[] { Bulwark.Sim.Combat.TargetKind.Player, Bulwark.Sim.Combat.TargetKind.Squad, Bulwark.Sim.Combat.TargetKind.Fob });
+        AssertThat(ac.BreachCost).IsEqual(400f);
+        AssertThat(bar.BreachCost).IsEqual(40f);
         AssertThat(catalog.Get<EnemyDef>("enemy.skitter").KillPoints).IsEqual(5);
         AssertThat(catalog.Get<EnemyDef>("enemy.spitter").KillPoints).IsEqual(10);
     }

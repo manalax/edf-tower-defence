@@ -231,6 +231,7 @@ Emplacements have HP, can be targeted by enemies, and are destroyed at 0 HP. Whi
 - Barricades and emplacement footprints are **blockers** in the flow field.
 - A blocker is not infinitely impassable. Its cells have a **breach cost** equal to roughly a 40 m detour *(tune)*. If the shortest route goes through a blocker, enemies walk up to it and **attack it until it breaks**.
 - In practice: a long wall with a short detour funnels enemies, while fully sealing the FOB makes enemies attack the weakest point.
+- Numbers *(tune, `data/emplacements/`)*: Barricade 40 m per cell; turret footprints are solid but enemies route around them (400 m per cell, only crossed if nothing else is possible). Enemies attack a blocker only when it's on their route: melee types bite the wall in front of them, ranged types shell the next blocker on their route from fire range. When it breaks the route recomputes and they flow through the gap.
 - **Flyers ignore blockers and the ground flow field** (they fly direct with light avoidance). Anti-air matters for this reason.
 
 ---
@@ -473,6 +474,8 @@ Agreed with the owner during the design interview (2026-12-10):
 - Build grid (F3.3): until Command View's build UI (F4.3) a temporary in-mech build mode (B toggles, R rotates, 1/2 pick, LMB places, X removes in debug) with unlimited range; accepted requests create placeholder structures that occupy cells and spend points (F3.4 makes them real emplacements); test footprints 2×2 turret (300) and 1×4 barricade (100); slope ≤ 15° and ≤ 1.5 m spread; mechs and enemies block placement as written, corpses don't; build zones always show a faint outline, the grid lights up near the ghost. Agreed 2026-12-15.
 
 - Emplacements (F3.4): sell 50% of total spent (75% in prep, from F5.1); Autocannon and Barricade numbers as in §6.4 ("balanced" / "cheap wall"); a supply drone drops each one over 3 s (cells reserved, vulnerable, inactive); once landed every footprint is solid to enemies (flow-field blocker with breach cost 0 until F3.5); destroyed → explosion, cells freed, no refund; barricades are a new Blocker target kind and Skitter/Spitter priorities are now Player, Squad, Blocker, Fob (turrets are ignored); kill credit per emplacement, rolled up to the builder; build mode U upgrades, X sells. Agreed 2026-12-15.
+
+- Blockers (F3.5): only barricades block routes (40 m/cell); turrets are solid but walked around (400 m/cell); AttackBlocker hits whatever blocker is in the way; the F3.4 Blocker aggro priority is removed (Skitter/Spitter priorities: Player, Squad, Fob) so short walls funnel rather than bait; Spitters shell blockers on their route from range. Agreed 2026-12-15.
 
 ## 18. Open Questions
 Add questions here instead of deciding them silently. Remove them once the owner answers (and add the answer to §17).

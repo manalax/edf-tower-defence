@@ -124,6 +124,9 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     /// <summary>Aggro target id while Engaging/Attacking (0 = none, F2.6).</summary>
     public readonly int[] TargetId;
 
+    /// <summary>1 while the current target is a blocker on this enemy's route (F3.5 AttackBlocker): no leash.</summary>
+    public readonly byte[] OnBlocker;
+
     /// <summary>Seconds into the current bite cycle (Attacking).</summary>
     public readonly float[] AttackTimer;
 
@@ -170,6 +173,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         _radius = new float[capacity];
         PileHeight = new float[capacity];
         TargetId = new int[capacity];
+        OnBlocker = new byte[capacity];
         AttackTimer = new float[capacity];
         AttackPhase = new float[capacity];
         _active = new int[capacity];
@@ -215,6 +219,12 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     public int EngagedCount { get; private set; }
 
     public int AttackingCount { get; private set; }
+
+    /// <summary>Enemies engaging or attacking a blocker on their route (F3.5).</summary>
+    public int BlockerAttackers { get; private set; }
+
+    /// <summary>Which landed emplacement blocks a flow cell (F3.5 AttackBlocker); null = blockers are just solid.</summary>
+    public Bulwark.Sim.Combat.IBlockerLookup? Blockers { get; set; }
 
     public long TotalBites { get; private set; }
 
@@ -268,6 +278,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         PileHeight[slot] = 0f;
         _radius[slot] = type.Radius;
         TargetId[slot] = 0;
+        OnBlocker[slot] = 0;
         AttackTimer[slot] = 0f;
         AttackPhase[slot] = 1f;
         NetId[slot] = id;
@@ -370,7 +381,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         SnapshotTargets(Targets);
         bool hasTargets = _tCount > 0;
         long tick = _tick++;
-        int decisions = 0, engaged = 0, attacking = 0;
+        int decisions = 0, engaged = 0, attacking = 0, blockerAttackers = 0;
 
         for (int i = 0; i < Count; i++)
         {
@@ -394,7 +405,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
                 if (TargetId[s] != 0)
                 {
                     target = TargetIndexOf(TargetId[s]);
-                    if (target < 0 || Bulwark.Sim.Combat.AggroGeometry.CoreDistance(_tFeet[target], _tHalf[target], pos) > type.AggroRadius * type.LeashFactor)
+                    if (target < 0 || (OnBlocker[s] == 0 && Bulwark.Sim.Combat.AggroGeometry.CoreDistance(_tFeet[target], _tHalf[target], pos) > type.AggroRadius * type.LeashFactor))
                     {
                         target = -1;
                         Disengage(s);
@@ -408,7 +419,20 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
                     {
                         target = picked;
                         TargetId[s] = _tId[picked];
+                        OnBlocker[s] = 0;
                         if (State[s] != EnemyState.Attacking) State[s] = EnemyState.Engaging;
+                    }
+                    else if (target < 0 && flow is not null && Blockers is not null)
+                    {
+                        // F3.5 AttackBlocker: the route runs into a blocker (melee: just ahead; ranged: within range).
+                        int blocker = ProbeBlocker(pos, in type, flow);
+                        if (blocker >= 0)
+                        {
+                            target = blocker;
+                            TargetId[s] = _tId[blocker];
+                            OnBlocker[s] = 1;
+                            State[s] = EnemyState.Engaging;
+                        }
                     }
                 }
             }
@@ -472,6 +496,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
                     dirZ = tz0 * inv0;
                 }
                 engaged++;
+                if (OnBlocker[s] != 0) blockerAttackers++;
             }
             else
             {
@@ -573,6 +598,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         LastDecisions = decisions;
         EngagedCount = engaged;
         AttackingCount = attacking;
+        BlockerAttackers = blockerAttackers;
         LastTickMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
     }
 
@@ -636,9 +662,37 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         return -1;
     }
 
+    /// <summary>
+    /// F3.5: the aggro-snapshot index of the blocker this enemy's route runs into, or −1. Melee types look one cell past
+    /// their body along the flow direction; ranged types march the flow direction up to their fire range and take the
+    /// first non-free cell.
+    /// </summary>
+    private int ProbeBlocker(Vector3 pos, in EnemyStats type, Bulwark.Sim.Flow.FlowFieldSnapshot flow)
+    {
+        if (!flow.SampleDirection(pos.X, pos.Z, out float dx, out float dz)) return -1;
+        var g = flow.Grid;
+        float cell = g.CellSize;
+        bool ranged = type.AttackKind == AttackKind.Ranged;
+        float maxD = ranged ? type.FireRange : type.Radius + cell * 0.75f;
+        float d = ranged ? cell : maxD;
+        for (; d <= maxD + 1e-3f; d += cell)
+        {
+            float x = pos.X + dx * d, z = pos.Z + dz * d;
+            if (x < g.OriginX || z < g.OriginZ || x >= g.MaxX || z >= g.MaxZ) return -1;
+            int c = g.IndexOf(x, z);
+            byte kind = flow.Kind[c];
+            if (kind == Bulwark.Sim.Flow.CellKind.Free) continue;
+            if (kind != Bulwark.Sim.Flow.CellKind.Blocker) return -1;
+            int id = Blockers!.TargetIdAt(c);
+            return id != 0 ? TargetIndexOf(id) : -1;
+        }
+        return -1;
+    }
+
     private void Disengage(int s)
     {
         TargetId[s] = 0;
+        OnBlocker[s] = 0;
         AttackPhase[s] = 1f;
         AttackTimer[s] = 0f;
         if (State[s] is EnemyState.Engaging or EnemyState.Attacking) State[s] = EnemyState.Advancing;
