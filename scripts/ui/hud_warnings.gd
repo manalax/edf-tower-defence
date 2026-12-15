@@ -24,9 +24,6 @@ func current_warnings() -> PackedStringArray:
 	if not mech.IsLaunched():
 		list.append("NO LAUNCH")
 		return list
-	var bm := get_node_or_null(^"/root/Bootstrap")
-	if bm != null and bm.IsBuildModeActive():
-		list.append("BUILD MODE")
 	if mech.IsMechDowned():
 		list.append("DOWNED")
 		return list
@@ -58,10 +55,6 @@ func _draw() -> void:
 	var vp := get_viewport_rect().size
 	var y := vp.y * 0.68
 	for w in list:
-		if w == "BUILD MODE":
-			HudStyle.draw_text(self, Vector2(0, y), w, HudStyle.FONT_MED, HudStyle.CYAN, HORIZONTAL_ALIGNMENT_CENTER, vp.x)
-			y += 28.0
-			continue
 		var color := HudStyle.RED if w in ["REDLINE", "NO LAUNCH", "KNOCKED DOWN", "DOWNED", "FOB UNDER ATTACK"] else HudStyle.AMBER
 		if w == "GET UP: SPACE":
 			color = HudStyle.CYAN

@@ -1,6 +1,6 @@
 ## Command View (F4.1, GDD §5): a tactical top-down camera the pilot toggles with M. Perspective, 25° FOV, looking
 ## 60° down at a ground focus point; WASD / left stick / screen edges pan, wheel / triggers zoom (40–260 m), Q/E rotate
-## 90° (smoothed), R toggles the route arrows. While active the mech stands still (Bootstrap.CommandViewActive makes
+## 90° (smoothed), T toggles the route arrows. Building (F4.3) is handled by the sibling CvBuild node. While active the mech stands still (Bootstrap.CommandViewActive makes
 ## LocalMechInput send neutral commands until Hold mode, F4.2). Presentation only.
 extends Node3D
 
@@ -76,7 +76,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_E:
 				yaw_steps -= 1
 				get_viewport().set_input_as_handled()
-			KEY_R:
+			KEY_T:
 				if _overlay:
 					_overlay.ShowRoutes = not _overlay.ShowRoutes
 				get_viewport().set_input_as_handled()
@@ -189,6 +189,22 @@ func _place_camera() -> void:
 	var offset := back * cos(PITCH) * distance + Vector3.UP * sin(PITCH) * distance
 	_camera.global_position = focus + offset
 	_camera.look_at(focus, Vector3.UP)
+
+
+## Tests: when set (a Vector3), stands in for the terrain point under the mouse.
+var mouse_point_override: Variant = null
+
+
+## World point under the mouse on the terrain, or null.
+func mouse_ground_point() -> Variant:
+	if mouse_point_override != null:
+		return mouse_point_override
+	var mouse := get_viewport().get_mouse_position()
+	return _bootstrap.RaycastTerrain(_camera.project_ray_origin(mouse), _camera.project_ray_normal(mouse))
+
+
+func camera() -> Camera3D:
+	return _camera
 
 
 func is_camera_current() -> bool:

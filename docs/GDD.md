@@ -161,6 +161,7 @@ The host always has **Full**. Every player can open Command View to see the tact
 - The player's mech enters **Hold mode**: it stands still, and its FCS auto-fires arm weapons at enemies inside lock range (no shoulder weapons, no boost). The mech is vulnerable. Using Command View is a risk/reward choice.
 - The HUD shows the player's own AP prominently, and a warning flashes when the mech takes damage. Leaving Command View is one button press.
 - As built (F4.2): Hold targets anything within the body's lock range in 360°, enemies attacking the mech first, then the nearest, skipping enemies without a clear line (terrain, props, the FOB, barricades). The mech turns at its normal rate and fires both arms with lead once turned far enough; energy arm weapons only fire above 40% energy (it never redlines itself). Taking damage flashes `MECH UNDER ATTACK` with a red edge flash and a pulsing AP readout; below 30% AP it becomes `MECH CRITICAL — M to return`. The game never pulls you out.
+- Build UI (F4.3): a bottom build bar of cards (name, cost, footprint; greyed when unaffordable); click or 1–9 picks, the ghost follows the mouse (green/red, turret range ring, dashed outline of a barricade's cells), LMB places, Shift+LMB keeps placing, R rotates, RMB/Esc cancels; the reason a spot is refused shows in the status line above the bar. With no card active, clicking an emplacement selects it: a panel with tier, HP, range, rate × damage, kills, the upgrade cost and next-tier stats, and the sell value; U upgrades, X sells (press twice within 3 s). T toggles the route arrows. Building only happens in Command View.
 
 ### 5.3 Camera & UI
 - Orthographic-ish top-down camera (a perspective camera with a narrow FOV is fine). Pan with WASD, edge-scroll or right stick. Zoom with the wheel. It can rotate in 90° steps.
@@ -482,6 +483,8 @@ Agreed with the owner during the design interview (2026-12-10):
 - Command View (F4.1): M toggles; perspective 25° FOV at 60° pitch, 40–260 m; until F4.2 the mech stands still and holds fire; heatmap above 120 m, dots below; overlays: route arrows, range rings, player/FOB/turret/spawn markers; normal world, desaturated; compact HUD. F3.6 skipped for now. Agreed 2026-12-15.
 
 - Hold mode (F4.2): 360° targeting, attackers first then nearest; both arms, energy weapons only above 40% energy, no shoulder/boost; line of sight checked against terrain, props and barricades; warnings only (no auto-exit); a separate `HoldModeCommand` tells the host; no target line in Command View. Agreed 2026-12-15.
+
+- Build UI (F4.3): the temporary in-mech B mode is removed (building only in Command View); bottom card bar with hotkeys 1–9, Shift multi-place, R rotate, RMB/Esc cancel; click-to-select panel with Upgrade (U) and Sell (X, twice to confirm); route arrows move to T; ghost shows turret range and barricade cells; gamepad build UI later (F9). Agreed 2026-12-15.
 
 ## 18. Open Questions
 Add questions here instead of deciding them silently. Remove them once the owner answers (and add the answer to §17).

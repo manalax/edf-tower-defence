@@ -113,7 +113,7 @@ func _draw_panel() -> void:
 				strength *= 0.5
 			_edge_flash(vp, strength)
 
-	var tag := "COMMAND VIEW — M exit · Q/E rotate · R routes"
+	var tag := "COMMAND VIEW — M exit · Q/E rotate · T routes"
 	HudStyle.draw_text(_panel, Vector2(36, 48), tag, HudStyle.FONT_MED, HudStyle.CYAN)
 
 	# Compass + zoom.

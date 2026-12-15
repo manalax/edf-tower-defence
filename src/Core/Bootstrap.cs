@@ -293,13 +293,6 @@ public partial class Bootstrap : Node
         return rows;
     }
 
-    /// <summary>True while the local pilot is in build mode: <c>LocalMechInput</c> stops sending fire/reload.</summary>
-    public static bool BuildModeActive { get; set; }
-
-    public void SetBuildModeActive(bool active) => BuildModeActive = active;
-
-    public bool IsBuildModeActive() => BuildModeActive;
-
     public int GetBuildableCount() => Services.TryGet(out BuildService? b) ? b.Buildables.Count : 0;
 
     /// <summary>{id, name, size_x, size_z, cost, height} for buildable <paramref name="index"/>.</summary>
@@ -314,6 +307,8 @@ public partial class Bootstrap : Node
         d["size_z"] = s.FootprintZ;
         d["cost"] = s.Cost;
         d["height"] = s.Height;
+        d["kind"] = (int)s.Kind;
+        d["range"] = s.TierCount > 0 ? s.Tiers![0].Range : 0f;
         return d;
     }
 
@@ -407,6 +402,25 @@ public partial class Bootstrap : Node
         d["upgrade_cost"] = e.NextUpgradeCost;
         d["sell_value"] = sim.SellValue(e);
         d["deploying"] = !e.Deployed;
+        d["kind"] = (int)e.Stats.Kind;
+        d["range"] = e.TierStats.Range;
+        d["rate"] = e.TierStats.FireInterval > 0f ? 1f / e.TierStats.FireInterval : 0f;
+        d["damage"] = e.TierStats.Damage;
+        d["kills"] = Services.TryGet(out KillStats? ks) ? ks.KillsBy(EmplacementSim.SourceIdOf(e.Id)) : 0;
+        if (e.NextUpgradeCost >= 0)
+        {
+            var n = e.Stats.Tiers![e.Tier + 1];
+            d["next_range"] = n.Range;
+            d["next_rate"] = n.FireInterval > 0f ? 1f / n.FireInterval : 0f;
+            d["next_damage"] = n.Damage;
+            d["next_hp"] = n.Hp;
+        }
+        d["cx"] = e.Centre.X;
+        d["cy"] = e.Centre.Y;
+        d["cz"] = e.Centre.Z;
+        d["size_i"] = e.SizeI;
+        d["size_j"] = e.SizeJ;
+        d["cell"] = sim.CellSize;
         return d;
     }
 

@@ -136,13 +136,6 @@ public partial class LocalMechInput : Node, ISimTickable
         var move = Input.GetVector("move_left", "move_right", "move_forward", "move_back");
         bool fireRight = Input.IsActionPressed("fire_right") && !(_suppressMouseFire && Input.IsMouseButtonPressed(MouseButton.Right));
         bool fireLeft = Input.IsActionPressed("fire_left") && !(_suppressMouseFire && Input.IsMouseButtonPressed(MouseButton.Left));
-        if (Bootstrap.BuildModeActive)
-        {
-            // Build mode (F3.3) owns LMB/RMB and R: no firing, no reload, no shoulder salvo.
-            fireRight = fireLeft = false;
-            _fireShoulderLatched = false;
-            _reloadLatched = false;
-        }
         var cmd = new PlayerInputCommand
         {
             ClientTick = (uint)tick,
