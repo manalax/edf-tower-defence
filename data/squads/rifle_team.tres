@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="SquadDef" format=3]
+
+[ext_resource type="Script" path="res://src/Data/SquadDef.cs" id="1_squad"]
+
+[resource]
+script = ExtResource("1_squad")
+Id = "squad.rifle_team"
+DisplayName = "Rifle Team"
+Cost = 350
+Members = 6
+MemberHp = 300.0
+KineticArmour = 100.0
+EnergyArmour = 0.0
+Speed = 6.0
+Radius = 0.4
+Height = 1.8
+Range = 40.0
+FireInterval = 0.5
+Damage = 25.0
+ProjectileSpeed = 320.0
+SpreadDegrees = 2.0
+Impulse = 1.0
+HoldRadius = 15.0
+FormationSpacing = 2.2

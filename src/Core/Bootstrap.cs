@@ -9,6 +9,7 @@ using Bulwark.Sim.Combat;
 using Bulwark.Sim.Corpses;
 using Bulwark.Sim.Flow;
 using Bulwark.Sim.Mission;
+using Bulwark.Sim.Squads;
 using Bulwark.Net.Commands;
 using Bulwark.Sim.Projectiles;
 using Bulwark.Sim.Swarm;
@@ -200,6 +201,19 @@ public partial class Bootstrap : Node
         Debug.AddProvider("FOB", "turret shots", () => fob.TurretShots);
         Debug.AddProvider("FOB", "turret kills", () => kills.KillsBy(FobSim.OwnerId));
 
+        // NPC squads (F4.5): bought with points, ordered from Command View; members are aggro targets.
+        var squads = new SquadSim(world, Events, catalog.BuildSquadTable(), catalog.EconomyRules.MaxSquads)
+        {
+            Targets = aggro, Enemies = enemies, Pool = playerProjectiles.Pool, Points = points, Flow = flow, Fob = fob,
+            MechPosition = peer => mechs.TryGet(peer, out var m) && m is MechController mc && GodotObject.IsInstanceValid(mc) ? mc.GlobalPosition : null,
+        };
+        Services.Register(squads);
+        Clock.Register(squads, SquadSim.TickOrder);
+        SquadCommands.Register(dispatcher, squads);
+        Debug.AddProvider("Squads", "squads", () => squads.Squads.Count);
+        Debug.AddProvider("Squads", "members alive", () => squads.MembersAlive);
+        Debug.AddProvider("Squads", "path ms", () => squads.LastPathMs, "0.00");
+
         // Downed & mission fail (F2.9): all players Downed (or the FOB destroyed, F3.1) → after a 3 s beat the
         // mission fails and the world freezes.
         var mission = new MissionFailWatcher(mechs, Events) { Fob = fob };
@@ -248,6 +262,7 @@ public partial class Bootstrap : Node
         if (Services.TryGet(out MissionFailWatcher? m)) m.Reset();
         if (Services.TryGet(out FobSim? f)) f.Reset();
         if (Services.TryGet(out TeamPoints? p)) p.Reset(p.Rules.StartingPoints);
+        if (Services.TryGet(out SquadSim? sq)) sq.Reset();
         if (Services.TryGet(out EmplacementSim? em)) em.Reset();
         if (Services.TryGet(out BuildService? b)) b.Reset();
     }
@@ -439,6 +454,77 @@ public partial class Bootstrap : Node
         d["pitch"] = e.Brain?.Pitch ?? 0f;
         d["kind"] = (int)e.Stats.Kind;
         return d;
+    }
+
+    // NPC squads for the Command View UI (F4.5).
+
+    /// <summary>Squad types as [index, name, cost, members] rows.</summary>
+    public Godot.Collections.Array GetSquadTypes()
+    {
+        var rows = new Godot.Collections.Array();
+        if (!Services.TryGet(out SquadSim? sim)) return rows;
+        for (int i = 0; i < sim.Types.Count; i++)
+        {
+            var t = sim.Types[i];
+            rows.Add(new Godot.Collections.Array { i, t.DisplayName, t.Cost, t.Members });
+        }
+        return rows;
+    }
+
+    public int GetSquadCount() => Services.TryGet(out SquadSim? sim) ? sim.Squads.Count : 0;
+
+    public int GetSquadCap() => Services.TryGet(out SquadSim? sim) ? sim.MaxSquads : 0;
+
+    /// <summary>Live squads as [id, name, owner, alive, members, centroid, order kind, order point, radius] rows.</summary>
+    public Godot.Collections.Array GetSquads()
+    {
+        var rows = new Godot.Collections.Array();
+        if (!Services.TryGet(out SquadSim? sim)) return rows;
+        foreach (var sq in sim.Squads)
+        {
+            var c = Vector3.Zero;
+            int n = 0;
+            foreach (int m in sq.Members) if (sim.Alive[m]) { c += sim.Position[m]; n++; }
+            if (n > 0) c /= n;
+            var t = sim.Types[sq.TypeIndex];
+            rows.Add(new Godot.Collections.Array { sq.Id, t.DisplayName, sq.Owner, sq.Alive, t.Members, c, (int)sq.Order, sq.OrderPoint, sq.OrderRadius });
+        }
+        return rows;
+    }
+
+    public void SendBuySquad(int typeIndex) => Services.Get<CommandSender>().Send(new BuySquadRequest { TypeIndex = (ushort)Math.Clamp(typeIndex, 0, ushort.MaxValue) });
+
+    /// <summary>Orders squads (ids) — kind: 0 Move, 1 HoldArea, 2 Follow, 3 Guard, 4 Retreat.</summary>
+    public void SendSquadOrder(Godot.Collections.Array ids, int kind, Vector3 point, float radius, int targetId)
+    {
+        Span<int> buf = stackalloc int[SquadOrderCommand.MaxSquads];
+        int n = Math.Min(ids.Count, SquadOrderCommand.MaxSquads);
+        for (int i = 0; i < n; i++) buf[i] = ids[i].AsInt32();
+        var cmd = new SquadOrderCommand { Kind = (SquadOrderKind)kind, Point = point, Radius = radius, TargetId = targetId };
+        cmd.SetIds(buf[..n]);
+        Services.Get<CommandSender>().Send(cmd);
+    }
+
+    /// <summary>Peer id of a mech within <paramref name="radius"/> of <paramref name="point"/> (XZ), or −1.</summary>
+    public int GetMechAt(Vector3 point, float radius)
+    {
+        if (!Services.TryGet(out MechRegistry? reg)) return -1;
+        foreach (var m in reg.All)
+            if (m is MechController mc && GodotObject.IsInstanceValid(mc) && new Vector2(mc.GlobalPosition.X - point.X, mc.GlobalPosition.Z - point.Z).Length() <= radius)
+                return mc.PeerId;
+        return -1;
+    }
+
+    /// <summary>Aggro target id of an emplacement under the point, or the FOB if the point is on its footprint; 0 if none.</summary>
+    public int GetGuardTargetAt(Vector3 point)
+    {
+        if (Services.TryGet(out BuildService? b) && b.Grid?.StructureAt(point.X, point.Z) is { } s
+            && Services.TryGet(out EmplacementSim? em) && em.Get(s.Id) is { } e)
+            return e.Target.TargetId;
+        if (Services.TryGet(out FobSim? fob) && fob.Active
+            && AggroGeometry.CoreDistance(fob.Position, fob.Stats.HalfExtents, point) < 3f)
+            return FobSim.FobTargetId;
+        return 0;
     }
 
     public void SendUpgradeRequest(int structureId) => Services.Get<CommandSender>().Send(new UpgradeRequest { StructureId = structureId });

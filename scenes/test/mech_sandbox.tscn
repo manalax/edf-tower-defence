@@ -29,6 +29,9 @@
 
 [ext_resource type="Script" path="res://scripts/command_view/cv_build.gd" id="24_cvbuild"]
 
+[ext_resource type="Script" path="res://scripts/command_view/cv_squads.gd" id="25_cvsquads"]
+[ext_resource type="Script" path="res://src/Presentation/SquadView.cs" id="26_squadview"]
+
 [node name="MechSandbox" type="Node3D"]
 
 [node name="Greybox" parent="." instance=ExtResource("1_greybox")]
@@ -102,3 +105,9 @@ script = ExtResource("23_cvhud")
 
 [node name="CvBuild" type="Node3D" parent="."]
 script = ExtResource("24_cvbuild")
+
+[node name="SquadView" type="Node3D" parent="."]
+script = ExtResource("26_squadview")
+
+[node name="CvSquads" type="Node3D" parent="."]
+script = ExtResource("25_cvsquads")

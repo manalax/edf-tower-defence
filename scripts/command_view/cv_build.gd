@@ -2,7 +2,8 @@
 ## that follows the mouse (green/red, range ring for turrets, dashed outline of blocked cells for barricades), LMB
 ## places (Shift keeps the card), R rotates, RMB/Esc cancels. With no card active, clicking an emplacement selects it:
 ## an info panel with tier, HP, range, kills, upgrade cost + next-tier stats and sell value; U upgrades, X sells (press
-## twice to confirm). Presentation only: everything goes through BuildRequest / UpgradeRequest / SellRequest.
+## twice to confirm). Tab switches the bar to Squads (F4.5): a squad card buys at once (BuySquadRequest).
+## Presentation only: everything goes through BuildRequest / UpgradeRequest / SellRequest / BuySquadRequest.
 extends Node3D
 
 enum Mode { IDLE, PLACING, SELECTED }
@@ -31,6 +32,10 @@ var _lines: MeshInstance3D
 var _ui: CanvasLayer
 var _bar: HBoxContainer
 var _cards: Array[Button] = []
+## 0 = Emplacements, 1 = Squads (F4.5).
+var tab := 0
+var _squad_bar: HBoxContainer
+var _squad_cards: Array[Button] = []
 var _status: Label
 var _panel: PanelContainer
 var _panel_text: Label
@@ -85,6 +90,19 @@ func _build_ui() -> void:
 		_bar.add_child(b)
 		_cards.append(b)
 
+	_squad_bar = HBoxContainer.new()
+	_squad_bar.add_theme_constant_override("separation", 8)
+	root.add_child(_squad_bar)
+	if _bootstrap:
+		for row in _bootstrap.GetSquadTypes():
+			var sb := Button.new()
+			sb.focus_mode = Control.FOCUS_NONE
+			sb.custom_minimum_size = Vector2(170, 64)
+			sb.add_theme_font_size_override("font_size", HudStyle.FONT_SMALL)
+			sb.pressed.connect(buy_squad.bind(int(row[0])))
+			_squad_bar.add_child(sb)
+			_squad_cards.append(sb)
+
 	_status = Label.new()
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.add_theme_font_size_override("font_size", HudStyle.FONT_SMALL)
@@ -129,6 +147,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var k: int = event.physical_keycode
+		if k == KEY_TAB:
+			set_tab(1 - tab)
+			get_viewport().set_input_as_handled()
+			return
+		if tab == 1:
+			if k >= KEY_1 and k <= KEY_9 and k - KEY_1 < _squad_cards.size():
+				buy_squad(k - KEY_1)
+				get_viewport().set_input_as_handled()
+			return
 		if k >= KEY_1 and k <= KEY_9 and k - KEY_1 < _cards.size():
 			pick(k - KEY_1)
 			get_viewport().set_input_as_handled()
@@ -158,6 +185,23 @@ func _on_card(i: int) -> void:
 		cancel()
 	else:
 		pick(i)
+
+
+func set_tab(t: int) -> void:
+	tab = clampi(t, 0, 1)
+	if tab == 1 and mode == Mode.PLACING:
+		cancel()
+
+
+## Buys squad type i at once (F4.5); the host checks points and the cap.
+func buy_squad(i: int) -> void:
+	var types: Array = _bootstrap.GetSquadTypes()
+	if i < 0 or i >= types.size():
+		return
+	if _bootstrap.GetPoints() < int(types[i][2]) or _bootstrap.GetSquadCount() >= _bootstrap.GetSquadCap():
+		_flash_status()
+		return
+	_bootstrap.SendBuySquad(i)
 
 
 ## Starts placing buildable i (refused if the team can't afford it).
@@ -298,6 +342,11 @@ func _layout(vp: Vector2) -> void:
 	var bar_w := _cards.size() * 178.0
 	_bar.position = Vector2((vp.x - bar_w) * 0.5, vp.y - 96)
 	_bar.size = Vector2(bar_w, 64)
+	var sq_w := _squad_cards.size() * 178.0
+	_squad_bar.position = Vector2((vp.x - sq_w) * 0.5, vp.y - 96)
+	_squad_bar.size = Vector2(sq_w, 64)
+	_bar.visible = tab == 0
+	_squad_bar.visible = tab == 1
 	_status.position = Vector2(0, vp.y - 126)
 	_status.size = Vector2(vp.x, 24)
 	_panel.position = Vector2(vp.x - 336, vp.y * 0.35)
@@ -315,6 +364,16 @@ func _update_cards(points: int) -> void:
 		b.set_pressed_no_signal(mode == Mode.PLACING and type_index == i)
 		b.modulate = Color(1, 1, 1, 1) if ok else Color(1, 1, 1, 0.45)
 	_extra["cards_affordable"] = affordable
+	var types: Array = _bootstrap.GetSquadTypes()
+	var count: int = _bootstrap.GetSquadCount()
+	var cap: int = _bootstrap.GetSquadCap()
+	for i in _squad_cards.size():
+		var row: Array = types[i]
+		var ok := points >= int(row[2]) and count < cap
+		var sb := _squad_cards[i]
+		sb.text = "%d  %s\n%d pts  ·  %d men  ·  %d/%d" % [i + 1, row[1], row[2], row[3], count, cap]
+		sb.disabled = not ok
+		sb.modulate = Color(1, 1, 1, 1) if ok else Color(1, 1, 1, 0.45)
 
 
 func _update_ghost(lines: ImmediateMesh) -> bool:
@@ -444,8 +503,10 @@ func _update_status() -> void:
 			col = HudStyle.RED
 	elif mode == Mode.SELECTED:
 		text = "U upgrade · X sell (twice) · Esc deselect"
+	elif tab == 1:
+		text = "SQUADS · 1–%d buy · Tab emplacements · click a squad to select, right-click to order" % _squad_cards.size()
 	else:
-		text = "1–%d build · click an emplacement to select" % _cards.size()
+		text = "1–%d build · Tab squads · click an emplacement to select" % _cards.size()
 	if _status_flash > 0.0 and int(_status_flash * 10) % 2 == 0:
 		col = HudStyle.RED
 	_status.text = text
@@ -465,6 +526,7 @@ func _update_state() -> void:
 		"sell_armed": _sell_armed_at >= 0 and Time.get_ticks_msec() - _sell_armed_at <= SELL_CONFIRM_MS,
 		"ghost_visible": _ghost.visible,
 		"lines": _lines.mesh != null,
+		"tab": tab,
 	}
 	if _extra.has("cards_affordable"):
 		d["cards_affordable"] = _extra.cards_affordable

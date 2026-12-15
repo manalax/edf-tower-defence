@@ -615,6 +615,10 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     private int[] _tId = new int[8];
     private Bulwark.Sim.Combat.TargetKind[] _tKind = new Bulwark.Sim.Combat.TargetKind[8];
     private Vector2[] _tHalf = new Vector2[8];
+
+    /// <summary>Per-target XZ bounds widened by the largest enemy radius + slack: a cheap reject before the exact
+    /// contact maths (F4.5: squads add dozens of small targets).</summary>
+    private float[] _tMinX = new float[8], _tMaxX = new float[8], _tMinZ = new float[8], _tMaxZ = new float[8];
     private int _tCount;
 
     /// <summary>A live FOB target exists this tick (F3.1): enemies attack it instead of stopping at the goal ring.</summary>
@@ -636,6 +640,10 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
             Array.Resize(ref _tId, cap);
             Array.Resize(ref _tKind, cap);
             Array.Resize(ref _tHalf, cap);
+            Array.Resize(ref _tMinX, cap);
+            Array.Resize(ref _tMaxX, cap);
+            Array.Resize(ref _tMinZ, cap);
+            Array.Resize(ref _tMaxZ, cap);
         }
         _hasFob = false;
         for (int i = 0; i < n; i++)
@@ -651,6 +659,11 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
             _tId[k] = t.TargetId;
             _tKind[k] = t.Kind;
             _tHalf[k] = t.FootprintHalfExtents;
+            float reach = t.BodyRadius + _maxRadius + ContactSlack + 0.5f;
+            _tMinX[k] = _tFeet[k].X - _tHalf[k].X - reach;
+            _tMaxX[k] = _tFeet[k].X + _tHalf[k].X + reach;
+            _tMinZ[k] = _tFeet[k].Z - _tHalf[k].Y - reach;
+            _tMaxZ[k] = _tFeet[k].Z + _tHalf[k].Y + reach;
             _hasFob |= t.Kind == Bulwark.Sim.Combat.TargetKind.Fob;
         }
     }
@@ -818,6 +831,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     {
         for (int i = 0; i < _tCount; i++)
         {
+            if (pos.X < _tMinX[i] || pos.X > _tMaxX[i] || pos.Z < _tMinZ[i] || pos.Z > _tMaxZ[i]) continue;
             var f = Bulwark.Sim.Combat.AggroGeometry.NearestCorePoint(_tFeet[i], _tHalf[i], pos);
             float contact = type.Radius + _tRadius[i];
             float dx = pos.X - f.X, dz = pos.Z - f.Z, d2 = dx * dx + dz * dz;
@@ -837,6 +851,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     {
         for (int i = 0; i < _tCount; i++)
         {
+            if (pos.X < _tMinX[i] || pos.X > _tMaxX[i] || pos.Z < _tMinZ[i] || pos.Z > _tMaxZ[i]) continue;
             var f = Bulwark.Sim.Combat.AggroGeometry.NearestCorePoint(_tFeet[i], _tHalf[i], pos);
             float contact = type.Radius + _tRadius[i];
             float dx = pos.X - f.X, dz = pos.Z - f.Z, d2 = dx * dx + dz * dz;

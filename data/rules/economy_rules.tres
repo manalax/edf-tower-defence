@@ -10,3 +10,4 @@ StartingPoints = 500
 KillPointsMultiplier = 1.0
 SellRefundFraction = 0.5
 PrepSellRefundFraction = 0.75
+MaxSquads = 6

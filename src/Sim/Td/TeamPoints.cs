@@ -19,9 +19,12 @@ public readonly record struct EconomyRules
     /// <summary>Sell refund during the prep phase (GDD §6.2: 75%; the phase arrives with F5.1).</summary>
     public float PrepSellRefundFraction { get; init; }
 
+    /// <summary>NPC squads alive at once per mission (GDD §7.2).</summary>
+    public int MaxSquads { get; init; }
+
     public static EconomyRules Default => new()
     {
-        StartingPoints = 500, KillPointsMultiplier = 1f, SellRefundFraction = 0.5f, PrepSellRefundFraction = 0.75f,
+        StartingPoints = 500, KillPointsMultiplier = 1f, SellRefundFraction = 0.5f, PrepSellRefundFraction = 0.75f, MaxSquads = 6,
     };
 }
 

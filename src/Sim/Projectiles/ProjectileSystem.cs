@@ -236,18 +236,19 @@ public sealed class ProjectileSystem : ISimTickable
         int owner = pool.OwnerId[s];
         var enemies = combat.Enemies;
         var corpses = combat.Corpses;
+        var attacker = pool.Attacker[s];
         int directEnemyNetId = -1;
 
         if (hitEnemy >= 0 && enemies is not null && enemies.IsAlive(hitEnemy))
         {
             directEnemyNetId = enemies.NetId[hitEnemy];
-            var r = Resolve(combat, Bulwark.Sim.Combat.CombatantKind.Enemy, pool.Damage[s], type, pool.Impulse[s], enemies, hitEnemy, rules);
+            var r = Resolve(combat, attacker, Bulwark.Sim.Combat.CombatantKind.Enemy, pool.Damage[s], type, pool.Impulse[s], enemies, hitEnemy, rules);
             enemies.ApplyDamage(hitEnemy, r.Damage, r.Impulse, dir, owner);
             EnemyHits++;
         }
         else if (hitCorpse >= 0 && corpses is not null && corpses.IsAlive(hitCorpse))
         {
-            var r = Resolve(combat, Bulwark.Sim.Combat.CombatantKind.Corpse, pool.Damage[s], type, pool.Impulse[s], null, 0, rules);
+            var r = Resolve(combat, attacker, Bulwark.Sim.Combat.CombatantKind.Corpse, pool.Damage[s], type, pool.Impulse[s], null, 0, rules);
             corpses.ApplyDamage(hitCorpse, r.Damage, r.Impulse, dir);
             CorpseHits++;
             hitCorpse = corpses.IsAlive(hitCorpse) ? hitCorpse : -2; // gibbed: skip in splash
@@ -268,25 +269,26 @@ public sealed class ProjectileSystem : ISimTickable
                 float d = away.Length();
                 float f = Bulwark.Sim.Combat.DamageResolver.SplashFraction(d, radius, rules);
                 if (f <= 0f) continue;
-                var r = Resolve(combat, Bulwark.Sim.Combat.CombatantKind.Enemy, splashDamage * f, Bulwark.Mech.DamageType.Kinetic, splashImpulse * f, enemies, e, rules);
+                var r = Resolve(combat, attacker, Bulwark.Sim.Combat.CombatantKind.Enemy, splashDamage * f, Bulwark.Mech.DamageType.Kinetic, splashImpulse * f, enemies, e, rules);
                 enemies.ApplyDamage(e, r.Damage, r.Impulse, d > 1e-4f ? away / d : Vector3.Up, owner);
             }
         }
         if (combat.Aggro is { } aggro)
         {
             // Explosion splash also hits mechs, the shooter's own included (F2.8; GDD §3.6 player → player 25%,
-            // full impulse). Direct hits on mechs stay off: bullets pass through them.
+            // full impulse), and NPC squad members (F4.5). Direct hits on them stay off: bullets pass through.
             for (int k = 0; k < aggro.Count; k++)
             {
                 var target = aggro[k];
-                if (!target.IsAlive || target.CombatKind != Bulwark.Sim.Combat.CombatantKind.Player) continue;
+                // Mechs and (F4.5) NPC squad members: player → NPC ally 25 %, NPC → anyone friendly 0 (impulse only).
+                if (!target.IsAlive || target.CombatKind is not (Bulwark.Sim.Combat.CombatantKind.Player or Bulwark.Sim.Combat.CombatantKind.NpcAlly)) continue;
                 float d = EnemyProjectiles.DistanceToCylinder(point, target.FeetPosition, target.BodyRadius, target.BodyHeight);
                 if (d > radius) continue;
                 float f = Bulwark.Sim.Combat.DamageResolver.SplashFraction(d, radius, rules);
                 if (f <= 0f) continue;
                 var e = new Bulwark.Sim.Combat.DamageEvent
                 {
-                    Attacker = combat.Attacker,
+                    Attacker = attacker,
                     Victim = target.CombatKind,
                     Damage = splashDamage * f,
                     Type = Bulwark.Mech.DamageType.Kinetic,
@@ -312,18 +314,18 @@ public sealed class ProjectileSystem : ISimTickable
                 float d = away.Length();
                 float f = Bulwark.Sim.Combat.DamageResolver.SplashFraction(d, radius, rules);
                 if (f <= 0f) continue;
-                var r = Resolve(combat, Bulwark.Sim.Combat.CombatantKind.Corpse, splashDamage * f, Bulwark.Mech.DamageType.Kinetic, splashImpulse * f, null, 0, rules);
+                var r = Resolve(combat, attacker, Bulwark.Sim.Combat.CombatantKind.Corpse, splashDamage * f, Bulwark.Mech.DamageType.Kinetic, splashImpulse * f, null, 0, rules);
                 corpses.ApplyDamage(c, r.Damage, r.Impulse, d > 1e-4f ? away / d : Vector3.Up);
             }
         }
     }
 
-    private static Bulwark.Sim.Combat.DamageResult Resolve(CombatTargets combat, Bulwark.Sim.Combat.CombatantKind victim, float damage,
+    private static Bulwark.Sim.Combat.DamageResult Resolve(CombatTargets combat, Bulwark.Sim.Combat.CombatantKind attacker, Bulwark.Sim.Combat.CombatantKind victim, float damage,
         Bulwark.Mech.DamageType type, float impulse, Bulwark.Sim.Swarm.EnemySim? enemies, int slot, in Bulwark.Sim.Combat.CombatRules rules)
     {
         var e = new Bulwark.Sim.Combat.DamageEvent
         {
-            Attacker = combat.Attacker,
+            Attacker = attacker,
             Victim = victim,
             Damage = damage,
             Type = type,

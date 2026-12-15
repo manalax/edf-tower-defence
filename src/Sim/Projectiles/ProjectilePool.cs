@@ -20,6 +20,9 @@ public struct ProjectileSpawn
     public byte VisualId;
     public int OwnerId;
 
+    /// <summary>Who fired, for the friendly-fire table (F4.5: squads fire NpcAlly rounds). Default Player.</summary>
+    public Bulwark.Sim.Combat.CombatantKind Attacker;
+
     /// <summary>Knockback, m/s for a unit mass (F2.5).</summary>
     public float Impulse;
 
@@ -59,6 +62,8 @@ public sealed class ProjectilePool
     public readonly byte[] DamageType;
     public readonly byte[] VisualId;
     public readonly int[] OwnerId;
+
+    public readonly Bulwark.Sim.Combat.CombatantKind[] Attacker;
     public readonly float[] FirstStep;
     public readonly int[] HomingTargetId;
     public readonly float[] TurnRate;
@@ -84,6 +89,7 @@ public sealed class ProjectilePool
         DamageType = new byte[capacity];
         VisualId = new byte[capacity];
         OwnerId = new int[capacity];
+        Attacker = new Bulwark.Sim.Combat.CombatantKind[capacity];
         FirstStep = new float[capacity];
         HomingTargetId = new int[capacity];
         TurnRate = new float[capacity];
@@ -127,6 +133,7 @@ public sealed class ProjectilePool
         DamageType[slot] = s.DamageType;
         VisualId[slot] = s.VisualId;
         OwnerId[slot] = s.OwnerId;
+        Attacker[slot] = s.Attacker;
         FirstStep[slot] = s.FirstStep;
         HomingTargetId[slot] = s.HomingTargetId;
         TurnRate[slot] = s.TurnRate;

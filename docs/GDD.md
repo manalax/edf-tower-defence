@@ -178,6 +178,7 @@ Select a squad (click, box-select or hotkey group), then issue:
 - **Retreat**: return to the FOB.
 
 Squads follow their order until given a new one. Squads use the flow-field/nav system (§9) to move, not the enemy flow field.
+- As built (F4.5): squads path with A* on the 2 m grid (props, the FOB and barricades are walls); members keep a loose 2 × 3 formation. They shoot enemies in range at all times (those attacking the squad first), including while moving. Controls in Command View: Tab switches the build bar to Squads (a card buys at once, "n/6" shown); click a squad marker to select (Shift adds, drag a box for several); right-click the ground = Move, a mech = Follow, an emplacement or the FOB = Guard; panel buttons Hold Area (wheel sets 8–30 m, click places) and Retreat; Ctrl+F1–F6 store a group, F1–F6 recall it.
 
 ### 5.5 Squad ownership
 A squad belongs to the player who bought it, and only its owner can order it. The **host can take or transfer ownership** of any squad at any time. When a player disconnects, the host gets their squads.
@@ -244,7 +245,7 @@ Emplacements have HP, can be targeted by enemies, and are destroyed at 0 HP. Whi
 ### 7.1 Types (1.0)
 | Squad | Composition | Role |
 |---|---|---|
-| **Rifle Team** | 6 infantry | Cheap, fragile, ragdolls easily. Good for holding areas. |
+| **Rifle Team** | 6 infantry | Holds areas. 350 pts; each rifleman 300 HP, kinetic armour 100, 6 m/s; rifles 40 m, 2 shots/s × 25. Dead riflemen ragdoll. |
 | **Drone Wing** | 4 hover drones | Fast. Weak ground attack. Can chase flyers. |
 | **Support Mech** | 1 AI light mech | Expensive, durable. Fights like a basic player mech. |
 
@@ -485,6 +486,8 @@ Agreed with the owner during the design interview (2026-12-10):
 - Hold mode (F4.2): 360° targeting, attackers first then nearest; both arms, energy weapons only above 40% energy, no shoulder/boost; line of sight checked against terrain, props and barricades; warnings only (no auto-exit); a separate `HoldModeCommand` tells the host; no target line in Command View. Agreed 2026-12-15.
 
 - Build UI (F4.3): the temporary in-mech B mode is removed (building only in Command View); bottom card bar with hotkeys 1–9, Shift multi-place, R rotate, RMB/Esc cancel; click-to-select panel with Upgrade (U) and Sell (X, twice to confirm); route arrows move to T; ghost shows turret range and barricade cells; gamepad build UI later (F9). Agreed 2026-12-15.
+
+- NPC squads (F4.5): pure C# SquadSim; Rifle Team "sturdier" (350, 6 × 300 HP, armour 100, 40 m, 2/s × 25); A* nav; Jolt ragdolls on death (max 12, 6 s); Squads tab in the build bar; RTS-style selection and orders with F-key groups; real projectiles with attacker NpcAlly, kills credited per squad and owner; squads fire on the move. F4.4 privileges skipped for now (any player may buy; only the owner orders). Agreed 2026-12-15.
 
 ## 18. Open Questions
 Add questions here instead of deciding them silently. Remove them once the owner answers (and add the answer to §17).

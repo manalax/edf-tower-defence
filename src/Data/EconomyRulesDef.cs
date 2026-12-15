@@ -22,12 +22,16 @@ public partial class EconomyRulesDef : DefBase
     /// <summary>Sell refund during the prep phase (F5.1).</summary>
     [Export(PropertyHint.Range, "0,1,0.05")] public float PrepSellRefundFraction { get; set; } = 0.75f;
 
+    /// <summary>NPC squads alive at once (GDD §7.2).</summary>
+    [Export] public int MaxSquads { get; set; } = 6;
+
     public EconomyRules ToRules() => new()
     {
         StartingPoints = StartingPoints,
         KillPointsMultiplier = KillPointsMultiplier,
         SellRefundFraction = SellRefundFraction,
         PrepSellRefundFraction = PrepSellRefundFraction,
+        MaxSquads = MaxSquads,
     };
 
     protected override void ValidateFields(List<string> p)
@@ -36,5 +40,6 @@ public partial class EconomyRulesDef : DefBase
         NonNegative(p, nameof(KillPointsMultiplier), KillPointsMultiplier);
         if (SellRefundFraction is < 0f or > 1f) p.Add("SellRefundFraction must be in 0..1.");
         if (PrepSellRefundFraction is < 0f or > 1f) p.Add("PrepSellRefundFraction must be in 0..1.");
+        if (MaxSquads < 0) p.Add("MaxSquads must be >= 0.");
     }
 }

@@ -40,7 +40,10 @@ public partial class CombatBench : Node, ISimTickable
     {
         Bootstrap.FreezeOnFail = false; // benches are not missions: a fallen FOB / downed stand-in must not pause the tree
         foreach (var arg in OS.GetCmdlineUserArgs())
+        {
             if (arg.StartsWith("--target=") && int.TryParse(arg["--target=".Length..], out int t)) Target = t;
+            if (arg == "--squads") _withSquads = true;
+        }
         _enemies = Bootstrap.Services.Get<EnemySim>();
         _corpses = Bootstrap.Services.Get<CorpseSim>();
         _projectiles = Bootstrap.Services.Get<PlayerProjectiles>();
@@ -52,8 +55,13 @@ public partial class CombatBench : Node, ISimTickable
 
     public override void _ExitTree() => Bootstrap.Services.Get<GameClock>().Unregister(this);
 
+    private bool _withSquads;
+    private int _squadsBought;
+    private double _squadMsSum;
+
     private void Populate()
     {
+
         for (int i = 0; i < Target; i++) _enemies.Spawn(_type, new Vector3(Rand(-140, 140), 0, Rand(-140, 40)));
         for (int i = 0; i < CorpseSim.MaxCorpses; i++)
             _corpses.Spawn(_type, new Vector3(Rand(-60, 60), 0, Rand(-20, 60)), Vector3.Zero, Rand(0, 6.28f));
@@ -61,6 +69,17 @@ public partial class CombatBench : Node, ISimTickable
 
     public void SimTick(long tick, float dt)
     {
+        if (_withSquads && _squadsBought < 6 && Bootstrap.Services.TryGet(out Bulwark.Sim.Squads.SquadSim? squads))
+        {
+            // F4.5: a full roster of Rifle Teams holding spread points across the field (once the FOB is up).
+            Bootstrap.Services.Get<Bulwark.Sim.Td.TeamPoints>().Award(1000, Bulwark.Sim.Td.PointsReason.Debug, 1);
+            var sq = squads.Buy(0, 1);
+            if (sq is not null)
+            {
+                squads.Order(sq.Id, Bulwark.Sim.Squads.SquadOrderKind.HoldArea, new Vector3(-60 + 24 * _squadsBought, 0, 20), 15f, 0);
+                _squadsBought++;
+            }
+        }
         _ticks++;
         // Keep the population: replace kills and arrivals at a map edge.
         for (int i = _enemies.Count - 1; i >= 0; i--)
@@ -110,6 +129,7 @@ public partial class CombatBench : Node, ISimTickable
             _enemyMs[_n] = _enemies.LastTickMs;
             _corpseMs[_n] = _corpses.LastTickMs;
             _projMs[_n] = _projectiles.System.LastTickMs;
+            if (_withSquads && Bootstrap.Services.TryGet(out Bulwark.Sim.Squads.SquadSim? sqs)) _squadMsSum += sqs.LastTickMs;
             _liveSum += _projectiles.Pool.Count;
             _n++;
         }
@@ -131,6 +151,8 @@ public partial class CombatBench : Node, ISimTickable
         GD.Print($"BENCH   enemy sim ms/tick median={e.Med:0.000} p95={e.P95:0.000} max={e.Max:0.000} (budget 3)");
         GD.Print($"BENCH   projectile ms/tick median={p.Med:0.000} p95={p.P95:0.000} max={p.Max:0.000} (budget 2)");
         GD.Print($"BENCH   corpse ms/tick median={c.Med:0.000} p95={c.P95:0.000} max={c.Max:0.000} (budget 1)");
+        if (_withSquads && Bootstrap.Services.TryGet(out Bulwark.Sim.Squads.SquadSim? sq2))
+            GD.Print($"BENCH   squads: bought={_squadsBought} left={sq2.Squads.Count} alive members={sq2.MembersAlive} squad sim ms/tick avg={_squadMsSum / _n:0.000}");
         GD.Print($"BENCH   -> {(pass ? "PASS" : "FAIL")} build={(optimized ? "optimized" : "DEBUG")}");
         GetTree().Quit(pass ? 0 : 1);
     }

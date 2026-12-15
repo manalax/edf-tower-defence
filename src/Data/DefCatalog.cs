@@ -24,6 +24,7 @@ public sealed class DefCatalog
         "res://data/rules",
         "res://data/enemies",
         "res://data/emplacements",
+        "res://data/squads",
     };
 
     private readonly Dictionary<string, DefBase> _byId = new();
@@ -117,6 +118,14 @@ public sealed class DefCatalog
         var list = new List<Bulwark.Sim.Td.EmplacementStats>();
         foreach (var def in All<EmplacementDef>()) list.Add(def.ToStats());
         return new Bulwark.Sim.Td.EmplacementTable(list);
+    }
+
+    /// <summary>All squad types (F4.5), indexed by sorted id.</summary>
+    public Bulwark.Sim.Squads.SquadTable BuildSquadTable()
+    {
+        var list = new List<Bulwark.Sim.Squads.SquadStats>();
+        foreach (var def in All<SquadDef>()) list.Add(def.ToStats());
+        return new Bulwark.Sim.Squads.SquadTable(list);
     }
 
     /// <summary>Builds a mech from part IDs. Throws <see cref="KeyNotFoundException"/> for unknown IDs.</summary>
