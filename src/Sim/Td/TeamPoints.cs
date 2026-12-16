@@ -70,6 +70,9 @@ public sealed class TeamPoints
 
     public long TotalSpent { get; private set; }
 
+    /// <summary>Points earned from kills only (not starting points, bonuses or debug awards): the debrief payout (F5.1).</summary>
+    public long KillPointsEarned { get; private set; }
+
     public long EarnedBy(int sourceId) => _earnedBy.TryGetValue(sourceId, out long n) ? n : 0;
 
     private readonly Dictionary<int, int> _sourceOwner = new();
@@ -97,6 +100,7 @@ public sealed class TeamPoints
         EarnedByEmplacements = 0;
         TotalEarned = 0;
         TotalSpent = 0;
+        KillPointsEarned = 0;
         int delta = startingPoints - Balance;
         Balance = Math.Max(0, startingPoints);
         _events?.Publish(new PointsChanged(Balance, delta, PointsReason.Start, 0, Vector3.Zero));
@@ -129,6 +133,7 @@ public sealed class TeamPoints
         if (amount <= 0) return;
         Balance += amount;
         TotalEarned += amount;
+        if (reason == PointsReason.Kill) KillPointsEarned += amount;
         _earnedBy[sourceId] = EarnedBy(sourceId) + amount;
         if (sourceId <= -1000) EarnedByEmplacements += amount;
         if (_sourceOwner.TryGetValue(sourceId, out int owner)) _earnedViaOwned[owner] = EarnedViaOwned(owner) + amount;

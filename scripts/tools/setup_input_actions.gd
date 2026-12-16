@@ -33,6 +33,8 @@ var ACTIONS := {
 	"command_view": [[KEY_M], [JOY_BUTTON_DPAD_UP], []],
 	# F4.7: ping (tap = Attention, hold = wheel).
 	"ping": [[KEY_G], [JOY_BUTTON_DPAD_DOWN], []],
+	# F5.1: deploy from the briefing / ready up during prep and intermissions / restart from the debrief.
+	"mission_ready": [[KEY_ENTER, KEY_KP_ENTER], [JOY_BUTTON_START], []],
 }
 
 

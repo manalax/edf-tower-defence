@@ -1,0 +1,68 @@
+namespace Bulwark.Data;
+
+using System.Collections.Generic;
+using Bulwark.Sim.Mission;
+using Godot;
+
+/// <summary>A defence mission (F5.1, GDD §10.1): phase timings, waves, starting points and payout.</summary>
+[GlobalClass]
+public partial class MissionDef : DefBase
+{
+    public override string IdPrefix => "mission.";
+
+    [Export(PropertyHint.MultilineText)] public string Description { get; set; } = "";
+
+    [Export] public Godot.Collections.Array<WaveDef> Waves { get; set; } = new();
+
+    [Export] public float PrepSeconds { get; set; } = 60f;
+    [Export] public float IntermissionSeconds { get; set; } = 20f;
+
+    /// <summary>The briefing deploys by itself after this many (real) seconds.</summary>
+    [Export] public float BriefingAutoDeploySeconds { get; set; } = 15f;
+
+    /// <summary>Team points at deploy; −1 = the economy default.</summary>
+    [Export] public int StartingPoints { get; set; } = -1;
+
+    /// <summary>Enemy types shown in the briefing (F5.2 can derive them from the waves).</summary>
+    [Export] public string[] EnemyIds { get; set; } = System.Array.Empty<string>();
+
+    [ExportGroup("Payout (credits)")]
+    [Export] public int BasePayout { get; set; } = 1000;
+    [Export] public int PerWavePayout { get; set; } = 300;
+    [Export] public float CreditsPerKillPoint { get; set; } = 1f;
+
+    /// <summary>FOB bonus at full HP, as a fraction of <see cref="BasePayout"/> (scaled by HP left).</summary>
+    [Export] public float FobBonusFraction { get; set; } = 0.5f;
+
+    /// <summary>Defeat pays this fraction of the per-wave and kill parts (no base, no FOB bonus).</summary>
+    [Export] public float DefeatFraction { get; set; } = 0.5f;
+
+    public MissionStats ToStats()
+    {
+        var waves = new WaveStats[Waves.Count];
+        for (int i = 0; i < waves.Length; i++) waves[i] = Waves[i].ToStats();
+        return new MissionStats
+        {
+            Id = Id, DisplayName = DisplayName, Description = Description, Waves = waves, PrepSeconds = PrepSeconds,
+            IntermissionSeconds = IntermissionSeconds, BriefingAutoDeploySeconds = BriefingAutoDeploySeconds,
+            StartingPoints = StartingPoints, EnemyIds = EnemyIds ?? System.Array.Empty<string>(), BasePayout = BasePayout,
+            PerWavePayout = PerWavePayout, CreditsPerKillPoint = CreditsPerKillPoint, FobBonusFraction = FobBonusFraction,
+            DefeatFraction = DefeatFraction,
+        };
+    }
+
+    protected override void ValidateFields(List<string> p)
+    {
+        if (Waves.Count < 1) p.Add("Waves must have at least 1 entry.");
+        for (int i = 0; i < Waves.Count; i++)
+            if (Waves[i] is null || Waves[i].MaxDuration <= 0f) p.Add($"Waves[{i}] needs a MaxDuration > 0.");
+        NonNegative(p, nameof(PrepSeconds), PrepSeconds);
+        NonNegative(p, nameof(IntermissionSeconds), IntermissionSeconds);
+        NonNegative(p, nameof(BriefingAutoDeploySeconds), BriefingAutoDeploySeconds);
+        if (StartingPoints < -1) p.Add("StartingPoints must be >= -1.");
+        if (BasePayout < 0 || PerWavePayout < 0) p.Add("Payouts must be >= 0.");
+        NonNegative(p, nameof(CreditsPerKillPoint), CreditsPerKillPoint);
+        NonNegative(p, nameof(FobBonusFraction), FobBonusFraction);
+        if (DefeatFraction is < 0f or > 1f) p.Add("DefeatFraction must be in 0..1.");
+    }
+}

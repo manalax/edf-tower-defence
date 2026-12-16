@@ -1,0 +1,39 @@
+[gd_resource type="Resource" script_class="MissionDef" format=3]
+
+[ext_resource type="Script" path="res://src/Data/MissionDef.cs" id="1_mission"]
+[ext_resource type="Script" path="res://src/Data/WaveDef.cs" id="2_wave"]
+
+[sub_resource type="Resource" id="Resource_w1"]
+script = ExtResource("2_wave")
+Label = "First contact"
+MaxDuration = 240.0
+Boss = false
+
+[sub_resource type="Resource" id="Resource_w2"]
+script = ExtResource("2_wave")
+Label = "Spitters"
+MaxDuration = 240.0
+Boss = false
+
+[sub_resource type="Resource" id="Resource_w3"]
+script = ExtResource("2_wave")
+Label = "The tide"
+MaxDuration = 300.0
+Boss = false
+
+[resource]
+script = ExtResource("1_mission")
+Id = "mission.greybox_test"
+DisplayName = "Greybox Test Defence"
+Description = "Hold the forward operating base on the test range. Build defences during prep, then survive three waves. Until the wave spawner lands (F5.2), spawn the enemies yourself with F6 / F9."
+Waves = Array[ExtResource("2_wave")]([SubResource("Resource_w1"), SubResource("Resource_w2"), SubResource("Resource_w3")])
+PrepSeconds = 60.0
+IntermissionSeconds = 20.0
+BriefingAutoDeploySeconds = 15.0
+StartingPoints = -1
+EnemyIds = PackedStringArray("enemy.skitter", "enemy.spitter")
+BasePayout = 1000
+PerWavePayout = 300
+CreditsPerKillPoint = 1.0
+FobBonusFraction = 0.5
+DefeatFraction = 0.5

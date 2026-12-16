@@ -48,6 +48,10 @@ public class EmplacementSandboxTest
             await CvBuildTest.ProcessFrames(root, 3);
             AssertThat(view.IsDroneVisible(ac.Id)).IsFalse();
 
+            // Leave Command View first: a mech in Hold mode (F4.2) would compete with the turret for the kills.
+            runner.SimulateKeyPressed(Key.M);
+            await CvBuildTest.ProcessFrames(root, 3);
+            await PhysicsFrames(root, 3);
             enemies.SpawnBurst(enemies.Types.TypeIdOf("enemy.skitter"), ac.Centre + new Vector3(-25, 0, 0), 12, 4f);
             var kills = Bootstrap.Services.Get<KillStats>();
             for (int i = 0; i < 360 && kills.KillsBy(EmplacementSim.SourceIdOf(ac.Id)) < 2; i++) await PhysicsFrames(root, 1);

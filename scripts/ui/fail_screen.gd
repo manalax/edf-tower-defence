@@ -28,8 +28,12 @@ func _process(_delta: float) -> void:
 	_panel.queue_redraw()
 
 
+func _mission_loaded() -> bool:
+	return _bootstrap != null and _bootstrap.GetMissionPhase() != 0
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if _bootstrap == null or _bootstrap.GetMissionState() != STATE_FAILED:
+	if _bootstrap == null or _bootstrap.GetMissionState() != STATE_FAILED or _mission_loaded():
 		return
 	var restart := false
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -58,8 +62,8 @@ func _draw_panel() -> void:
 		HudStyle.draw_text(_panel, Vector2(0, vp.y * 0.30), text, HudStyle.FONT_MED, HudStyle.RED, HORIZONTAL_ALIGNMENT_CENTER, vp.x)
 		state = {"visible": false, "countdown_text": text}
 		return
-	if mission_state != STATE_FAILED:
-		return
+	if mission_state != STATE_FAILED or _mission_loaded():
+		return  # F5.1: with a mission running, the debrief shows the outcome
 	_panel.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.0, 0.0, 0.0, 0.55))
 	var box := Rect2(vp.x * 0.5 - 300, vp.y * 0.5 - 150, 600, 300)
 	_panel.draw_rect(box, Color(0.08, 0.02, 0.02, 0.85))

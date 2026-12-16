@@ -321,10 +321,11 @@ Every enemy has:
 1. **Briefing**: map preview, wave count, enemy types, bonus objectives.
 2. **Prep phase**: 60 s *(tune)*, or until the host readies up. Build with starting points.
 3. **Wave N**: enemies spawn over time from one or more spawn points.
-4. **Intermission**: 20 s *(tune)* to build, repair and revive. Downed players are **auto-revived** at the end of an intermission *(tune; confirm with owner)*.
+4. **Intermission**: 20 s *(tune)* to build, repair and revive. There is **no auto-revive**: Downed players only come back through teammates (owner, 2026-12-17).
 5. Repeat. The **final wave** may include a boss.
 6. **Victory** when the final wave is cleared. **Defeat** when FOB HP reaches 0 or all players are Downed at once.
 7. **Debrief**: payout breakdown.
+- As built (F5.1): the briefing pauses the world (Enter / A deploys, or after 15 s); prep 60 s and intermissions 20 s, skipped early by the host's Ready (Enter / Start); 75% sell refund in prep only; a wave ends once its spawner is done and no enemies are alive for 3 s (or after its max duration). Debrief payout: victory = base + per-wave × waves cleared + 1 credit per kill point earned + FOB bonus (50% of base × FOB HP left); defeat = 50% of the per-wave and kill parts. Numbers live in `MissionDef`; credits are saved from M7.
 
 ### 10.2 Bonus objectives (off-path)
 Optional objectives placed away from the FOB, which tempt players to leave the defence:
@@ -491,6 +492,8 @@ Agreed with the owner during the design interview (2026-12-10):
 - NPC squads (F4.5): pure C# SquadSim; Rifle Team "sturdier" (350, 6 × 300 HP, armour 100, 40 m, 2/s × 25); A* nav; Jolt ragdolls on death (max 12, 6 s); Squads tab in the build bar; RTS-style selection and orders with F-key groups; real projectiles with attacker NpcAlly, kills credited per squad and owner; squads fire on the move. F4.4 privileges skipped for now (any player may buy; only the owner orders). Agreed 2026-12-15.
 
 - Pings (F4.7): fixed set of 5 types; tap/hold-wheel on G (D-pad down), middle-click in Command View; 8 s life, 3 per player, 0.5 s rate limit; enemy pings follow and fade on death; world markers + edge arrows + feed now, minimap later. F4.6 skipped for now. Agreed 2026-12-16.
+
+- Mission flow (F5.1): no auto-revive between waves; world paused in the briefing; timers + host ready-up; 75% refund in prep only; payout as in §10.1 "as built"; waves end on "spawning done + no enemies" (the spawner is F5.2); F2 / Shift+F2 debug skip / win. Agreed 2026-12-17.
 
 ## 18. Open Questions
 Add questions here instead of deciding them silently. Remove them once the owner answers (and add the answer to §17).

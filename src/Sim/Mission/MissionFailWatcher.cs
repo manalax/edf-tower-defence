@@ -53,9 +53,20 @@ public sealed class MissionFailWatcher : ISimTickable
 
     public string Cause { get; private set; } = "";
 
+    /// <summary>F5.1: the mission state machine arms the watcher only while a mission is being played
+    /// (Prep, waves, intermissions). Off: nothing counts and any pending fail is dropped.</summary>
+    public bool Enabled { get; set; } = true;
+
     public void SimTick(long tick, float dt)
     {
         if (State == MissionState.Failed) return;
+        if (!Enabled)
+        {
+            State = MissionState.Running;
+            CountdownLeft = 0f;
+            Cause = "";
+            return;
+        }
         SecondsSurvived += dt;
         if (Fob is { Active: true, Destroyed: true })
         {

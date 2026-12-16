@@ -42,3 +42,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_F8:
 			_bootstrap.SendDebugFlowWall()
 			get_viewport().set_input_as_handled()
+		KEY_F2:
+			# F5.1: skip the mission phase / Shift = force Victory. Not in Command View (F1–F6 recall squad groups).
+			if not _bootstrap.IsCommandViewActive():
+				_bootstrap.SendDebugMission(1 if event.shift_pressed else 0)
+				get_viewport().set_input_as_handled()

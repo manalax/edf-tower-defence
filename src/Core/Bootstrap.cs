@@ -229,6 +229,16 @@ public partial class Bootstrap : Node
         Clock.Register(mission, MissionFailWatcher.TickOrder);
         Events.Subscribe<MissionFailed>(OnMissionFailed);
         Debug.AddProvider("Mission", "state", () => (int)mission.State);
+
+        // Mission state machine (F5.1): phases, waves, debrief. Idle (None) unless a MissionRunner loads a mission.
+        var missionSim = new MissionSim(Events) { Enemies = enemies, Points = points, Fob = fob, Emplacements = emplacements, Watcher = mission };
+        missionSim.Attach();
+        Services.Register(missionSim);
+        Clock.Register(missionSim, MissionSim.TickOrder);
+        MissionCommands.Register(dispatcher, missionSim, OS.IsDebugBuild());
+        Events.Subscribe<MissionVictory>(OnMissionVictory);
+        Debug.AddProvider("Mission", "phase", () => (int)missionSim.Phase);
+        Debug.AddProvider("Mission", "wave", () => missionSim.CurrentWave + 1);
         Debug.AddProvider("Mission", "survived s", () => mission.SecondsSurvived, "0.0");
 
         RegisterCoreStats(transport, dispatcher);
@@ -240,6 +250,12 @@ public partial class Bootstrap : Node
 
     /// <summary>Freeze the world on a mission fail; the fail screen runs while paused (F2.9).</summary>
     private void OnMissionFailed(in MissionFailed e)
+    {
+        if (IsInsideTree() && FreezeOnFail) GetTree().Paused = true;
+    }
+
+    /// <summary>Freeze the world on Victory too (F5.1); the debrief runs while paused.</summary>
+    private void OnMissionVictory(in MissionVictory e)
     {
         if (IsInsideTree() && FreezeOnFail) GetTree().Paused = true;
     }
@@ -272,6 +288,12 @@ public partial class Bootstrap : Node
         if (Services.TryGet(out TeamPoints? p)) p.Reset(p.Rules.StartingPoints);
         if (Services.TryGet(out SquadSim? sq)) sq.Reset();
         if (Services.TryGet(out Bulwark.Sim.Pings.PingSim? pg)) pg.Reset();
+        if (Services.TryGet(out MissionSim? ms))
+        {
+            ms.Reset();
+            // A loaded mission restarts at the briefing, with the world paused behind it.
+            if (ms.Phase == MissionPhase.Briefing && Services.TryGet(out GameClock? clk)) clk.Paused = true;
+        }
         _pingFeed.Clear();
         if (Services.TryGet(out EmplacementSim? em)) em.Reset();
         if (Services.TryGet(out BuildService? b)) b.Reset();
@@ -585,6 +607,79 @@ public partial class Bootstrap : Node
         Services.TryGet(out FobSim? f) && f.Active && !double.IsInfinity(f.SecondsSinceDamaged) ? f.SecondsSinceDamaged * 1000.0 : -1.0;
 
     /// <summary>0 = running, 1 = fail pending (all Downed), 2 = failed.</summary>
+    // ---- Mission flow (F5.1) ----
+
+    /// <summary>Loads a mission (MissionRunner): Briefing with the clock paused.</summary>
+    public bool LoadMission(string id)
+    {
+        if (!Services.TryGet(out MissionSim? sim) || !Services.Get<Bulwark.Data.DefCatalog>().TryGet<Bulwark.Data.MissionDef>(id, out var def)) return false;
+        sim.Load(def.ToStats());
+        Clock.Paused = true;
+        return true;
+    }
+
+    /// <summary>0 None, 1 Briefing, 2 Prep, 3 Wave, 4 Intermission, 5 Victory, 6 Defeat.</summary>
+    public int GetMissionPhase() => Services.TryGet(out MissionSim? sim) ? (int)sim.Phase : 0;
+
+    /// <summary>Briefing → Prep (host-local mission control): unpauses the clock.</summary>
+    public void DeployMission()
+    {
+        if (!Services.TryGet(out MissionSim? sim) || !sim.Deploy()) return;
+        Clock.Paused = false;
+    }
+
+    public void SendMissionReady() => Services.Get<CommandSender>().Send(new MissionReadyCommand());
+
+    public void SendDebugMission(int action) => Services.Get<CommandSender>().Send(new DebugMissionCommand { Action = (byte)Math.Clamp(action, 0, 255) });
+
+    public float GetPhaseTimeLeft() => Services.TryGet(out MissionSim? sim) ? sim.PhaseTimeLeft : 0f;
+
+    /// <summary>[current wave (1-based, 0 before the first), total waves, cleared].</summary>
+    public Godot.Collections.Array GetWaveInfo() =>
+        Services.TryGet(out MissionSim? sim) ? new Godot.Collections.Array { sim.CurrentWave + 1, sim.WaveCount, sim.WavesCleared } : new Godot.Collections.Array { 0, 0, 0 };
+
+    /// <summary>Briefing data: name, description, waves, enemies (display names), starting points, auto-deploy seconds.</summary>
+    public Godot.Collections.Dictionary GetMissionInfo()
+    {
+        var d = new Godot.Collections.Dictionary();
+        if (!Services.TryGet(out MissionSim? sim) || sim.Mission is not { } m) return d;
+        var names = new Godot.Collections.Array();
+        var catalog = Services.Get<Bulwark.Data.DefCatalog>();
+        foreach (var id in m.EnemyIds) names.Add(catalog.TryGet<Bulwark.Data.DefBase>(id, out var e) && e.DisplayName != "" ? e.DisplayName : id);
+        d["name"] = m.DisplayName;
+        d["description"] = m.Description;
+        d["waves"] = m.Waves.Length;
+        d["enemies"] = names;
+        d["starting_points"] = Services.TryGet(out TeamPoints? p) ? p.Balance : 0;
+        d["auto_deploy"] = m.BriefingAutoDeploySeconds;
+        return d;
+    }
+
+    /// <summary>Debrief: result, cause, waves, kills, earned per player, FOB HP %, time, payout lines [label, credits], total.</summary>
+    public Godot.Collections.Dictionary GetDebrief()
+    {
+        var d = new Godot.Collections.Dictionary();
+        if (!Services.TryGet(out MissionSim? sim) || sim.Mission is null) return d;
+        d["victory"] = sim.Phase == MissionPhase.Victory;
+        d["cause"] = sim.Cause;
+        d["waves_cleared"] = sim.WavesCleared;
+        d["waves"] = sim.WaveCount;
+        d["kills"] = Services.TryGet(out KillStats? k) ? k.Total : 0;
+        d["fob_hp"] = sim.FobHpFractionAtEnd;
+        d["seconds"] = sim.MissionSeconds;
+        var earned = new Godot.Collections.Array();
+        if (Services.TryGet(out TeamPoints? pts) && Services.TryGet(out MechRegistry? mechs))
+            foreach (var m in mechs.All)
+                if (m is MechController mc) earned.Add(new Godot.Collections.Array { mc.PeerId, pts.EarnedBy(mc.PeerId) + pts.EarnedViaOwned(mc.PeerId) });
+        d["earned"] = earned;
+        var lines = sim.Payout();
+        var rows = new Godot.Collections.Array();
+        foreach (var l in lines) rows.Add(new Godot.Collections.Array { l.Label, l.Credits });
+        d["payout"] = rows;
+        d["payout_total"] = MissionPayout.Total(lines);
+        return d;
+    }
+
     public int GetMissionState() => Services.TryGet(out MissionFailWatcher? m) ? (int)m.State : 0;
 
     public float GetFailCountdown() => Services.TryGet(out MissionFailWatcher? m) ? m.CountdownLeft : 0f;

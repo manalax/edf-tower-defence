@@ -24,11 +24,13 @@ public static class CommandCatalog
         registry.Register<Bulwark.Sim.Squads.SquadOrderCommand>(15); // F4.5
         registry.Register<Bulwark.Sim.Pings.PingRequest>(16); // F4.7
         registry.Register<Bulwark.Sim.Pings.PingRemoveRequest>(17); // F4.7
+        registry.Register<Bulwark.Sim.Mission.MissionReadyCommand>(18); // F5.1
         registry.Register<Bulwark.Sim.Swarm.DebugSwarmCommand>(900); // F2.1, debug range 900–999
         registry.Register<Bulwark.Sim.Flow.DebugFlowWallCommand>(901); // F2.3
         registry.Register<Bulwark.Mech.Commands.DebugMechCommand>(902); // F2.9
         registry.Register<Bulwark.Sim.Td.DebugPointsCommand>(903); // F3.2
         registry.Register<Bulwark.Sim.Td.DebugRemoveStructureCommand>(904); // F3.3
+        registry.Register<Bulwark.Sim.Mission.DebugMissionCommand>(905); // F5.1
         return registry;
     }
 }
