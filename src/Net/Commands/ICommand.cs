@@ -26,6 +26,7 @@ public enum RejectReason : byte
     InvalidTarget = 8,
     InvalidState = 9,
     InvalidArgument = 10,
+    RateLimited = 11,
 }
 
 /// <summary>Outcome of a validation hook.</summary>

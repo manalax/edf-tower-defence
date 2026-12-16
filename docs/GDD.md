@@ -155,6 +155,7 @@ Each player has a **privilege level**, set by the host in the lobby or mid-missi
 | **Full** | Yes | ✓ | ✓ |
 
 The host always has **Full**. Every player can open Command View to see the tactical map and place **pings** (an attention marker plus a short text such as "Help", "Build here", "Attack").
+- As built (F4.7): five ping types (Attention, Attack, Defend, Help, Build here), no free text. Tap G / D-pad down for Attention at the crosshair, hold for a wheel to pick the type; in Command View G or middle-click at the cursor, and click your own ping to remove it. Pinging an enemy attaches an Attack ping that follows it and fades 1.5 s after it dies. Pings last 8 s, 3 per player (the oldest is replaced), at most one per 0.5 s. Shown as world markers with distance (clamped to the screen edge with an arrow), Command View map markers, and a 4 s feed line; the minimap (§14) gets them with HUD v2.
 
 ### 5.2 Behaviour while in Command View
 - The game **does not pause** (co-op).
@@ -488,6 +489,8 @@ Agreed with the owner during the design interview (2026-12-10):
 - Build UI (F4.3): the temporary in-mech B mode is removed (building only in Command View); bottom card bar with hotkeys 1–9, Shift multi-place, R rotate, RMB/Esc cancel; click-to-select panel with Upgrade (U) and Sell (X, twice to confirm); route arrows move to T; ghost shows turret range and barricade cells; gamepad build UI later (F9). Agreed 2026-12-15.
 
 - NPC squads (F4.5): pure C# SquadSim; Rifle Team "sturdier" (350, 6 × 300 HP, armour 100, 40 m, 2/s × 25); A* nav; Jolt ragdolls on death (max 12, 6 s); Squads tab in the build bar; RTS-style selection and orders with F-key groups; real projectiles with attacker NpcAlly, kills credited per squad and owner; squads fire on the move. F4.4 privileges skipped for now (any player may buy; only the owner orders). Agreed 2026-12-15.
+
+- Pings (F4.7): fixed set of 5 types; tap/hold-wheel on G (D-pad down), middle-click in Command View; 8 s life, 3 per player, 0.5 s rate limit; enemy pings follow and fade on death; world markers + edge arrows + feed now, minimap later. F4.6 skipped for now. Agreed 2026-12-16.
 
 ## 18. Open Questions
 Add questions here instead of deciding them silently. Remove them once the owner answers (and add the answer to §17).

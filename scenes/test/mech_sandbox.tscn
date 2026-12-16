@@ -31,6 +31,7 @@
 
 [ext_resource type="Script" path="res://scripts/command_view/cv_squads.gd" id="25_cvsquads"]
 [ext_resource type="Script" path="res://src/Presentation/SquadView.cs" id="26_squadview"]
+[ext_resource type="Script" path="res://scripts/ui/pings_layer.gd" id="27_pings"]
 
 [node name="MechSandbox" type="Node3D"]
 
@@ -111,3 +112,6 @@ script = ExtResource("26_squadview")
 
 [node name="CvSquads" type="Node3D" parent="."]
 script = ExtResource("25_cvsquads")
+
+[node name="Pings" type="CanvasLayer" parent="."]
+script = ExtResource("27_pings")

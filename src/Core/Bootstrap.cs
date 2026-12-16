@@ -214,6 +214,14 @@ public partial class Bootstrap : Node
         Debug.AddProvider("Squads", "members alive", () => squads.MembersAlive);
         Debug.AddProvider("Squads", "path ms", () => squads.LastPathMs, "0.00");
 
+        // Pings (F4.7): attention markers any player places from the mech or Command View.
+        var pings = new Bulwark.Sim.Pings.PingSim(world, Events, catalog.PingRules) { Enemies = enemies };
+        Services.Register(pings);
+        Clock.Register(pings, Bulwark.Sim.Pings.PingSim.TickOrder);
+        Bulwark.Sim.Pings.PingCommands.Register(dispatcher, pings);
+        Events.Subscribe((in Bulwark.Sim.Pings.PingPlaced e) => _pingFeed.Add(new PingFeedEntry(e.Id, e.Owner, e.Type, e.Point, Time.GetTicksMsec())));
+        Debug.AddProvider("Pings", "active", () => pings.Pings.Count);
+
         // Downed & mission fail (F2.9): all players Downed (or the FOB destroyed, F3.1) → after a 3 s beat the
         // mission fails and the world freezes.
         var mission = new MissionFailWatcher(mechs, Events) { Fob = fob };
@@ -263,6 +271,8 @@ public partial class Bootstrap : Node
         if (Services.TryGet(out FobSim? f)) f.Reset();
         if (Services.TryGet(out TeamPoints? p)) p.Reset(p.Rules.StartingPoints);
         if (Services.TryGet(out SquadSim? sq)) sq.Reset();
+        if (Services.TryGet(out Bulwark.Sim.Pings.PingSim? pg)) pg.Reset();
+        _pingFeed.Clear();
         if (Services.TryGet(out EmplacementSim? em)) em.Reset();
         if (Services.TryGet(out BuildService? b)) b.Reset();
     }
@@ -668,6 +678,75 @@ public partial class Bootstrap : Node
         });
 
     /// <summary>The local pilot's mech (single player: the host's), or null. Used by the HUD.</summary>
+    // ---- Pings (F4.7) ----
+
+    private readonly record struct PingFeedEntry(int Id, int Owner, Bulwark.Sim.Pings.PingType Type, Vector3 Point, ulong TimeMs);
+
+    private static readonly System.Collections.Generic.List<PingFeedEntry> _pingFeed = new();
+
+    /// <summary>True while the ping wheel is open (mouse look is suppressed).</summary>
+    public static bool PingWheelOpen { get; set; }
+
+    public void SetPingWheelOpen(bool on) => PingWheelOpen = on;
+
+    public int GetLocalPeer() => Services.TryGet(out INetTransport? t) ? t.LocalPeerId : PeerIds.Host;
+
+    /// <summary>
+    /// Resolves a ray (camera through crosshair or cursor) to a ping target — the nearest of terrain, static props
+    /// and enemy bodies — and sends a <see cref="Bulwark.Sim.Pings.PingRequest"/>. A hit enemy attaches the ping.
+    /// Returns false when the ray hits nothing within 600 m.
+    /// </summary>
+    public bool SendPingRay(Vector3 from, Vector3 dir, int type)
+    {
+        if (!Services.TryGet(out SimWorld? w) || dir.LengthSquared() < 1e-8f) return false;
+        var to = from + dir.Normalized() * 600f;
+        float best = float.MaxValue;
+        if (w.HeightField is { } hf && hf.IntersectSegment(from, to, out float t)) best = t;
+        if (w.Statics is { } st && st.Raycast(from, to, out var sp, out _))
+            best = MathF.Min(best, (sp - from).Length() / (to - from).Length());
+        ushort enemy = 0;
+        if (Services.TryGet(out EnemySim? es) && es.RaycastEnemies(from, best < float.MaxValue ? from + (to - from) * best : to, out int slot, out float et))
+        {
+            float tt = best < float.MaxValue ? et * best : et;
+            if (tt <= best) { best = tt; enemy = es.NetId[slot]; }
+        }
+        if (best == float.MaxValue) return false;
+        SendPing(type, from + (to - from) * best, enemy);
+        return true;
+    }
+
+    public void SendPing(int type, Vector3 point, int enemyNetId = 0) =>
+        Services.Get<CommandSender>().Send(new Bulwark.Sim.Pings.PingRequest
+        {
+            Type = (Bulwark.Sim.Pings.PingType)Math.Clamp(type, 0, 255), Point = point, EnemyNetId = (ushort)Math.Clamp(enemyNetId, 0, 65535),
+        });
+
+    public void SendPingRemove(int id) => Services.Get<CommandSender>().Send(new Bulwark.Sim.Pings.PingRemoveRequest { PingId = id });
+
+    /// <summary>Live pings as [id, owner, type, point, attached, killed, age, life] rows.</summary>
+    public Godot.Collections.Array GetPings()
+    {
+        var rows = new Godot.Collections.Array();
+        if (!Services.TryGet(out Bulwark.Sim.Pings.PingSim? sim)) return rows;
+        foreach (var p in sim.Pings)
+            rows.Add(new Godot.Collections.Array { p.Id, p.Owner, (int)p.Type, p.Point, p.EnemyNetId != 0, p.Killed, p.Age, p.Life });
+        return rows;
+    }
+
+    /// <summary>Recent placements (newest last, within <paramref name="seconds"/>) as [owner, type, point, age] rows.</summary>
+    public Godot.Collections.Array GetPingFeed(float seconds)
+    {
+        var rows = new Godot.Collections.Array();
+        ulong now = Time.GetTicksMsec();
+        _pingFeed.RemoveAll(e => now - e.TimeMs > 30_000);
+        foreach (var e in _pingFeed)
+        {
+            float age = (now - e.TimeMs) / 1000f;
+            if (age <= seconds) rows.Add(new Godot.Collections.Array { e.Owner, (int)e.Type, e.Point, age });
+        }
+        return rows;
+    }
+
     public MechController? GetLocalMech() =>
         Services.TryGet<MechRegistry>(out var mechs) && mechs.TryGet(PeerIds.Host, out var mech) ? mech as MechController : null;
 

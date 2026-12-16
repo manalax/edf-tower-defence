@@ -31,6 +31,8 @@ var ACTIONS := {
 	"reload": [[KEY_R], [JOY_BUTTON_X], []],
 	# GDD §5 / F4.1: Command View toggle.
 	"command_view": [[KEY_M], [JOY_BUTTON_DPAD_UP], []],
+	# F4.7: ping (tap = Attention, hold = wheel).
+	"ping": [[KEY_G], [JOY_BUTTON_DPAD_DOWN], []],
 }
 
 

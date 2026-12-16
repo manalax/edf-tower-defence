@@ -15,6 +15,7 @@ public sealed class DefCatalog
     public const string MechRulesId = "rules.mech";
     public const string CombatRulesId = "rules.combat";
     public const string EconomyRulesId = "rules.economy";
+    public const string PingRulesId = "rules.pings";
     public const string BuildRulesId = "rules.build";
 
     public static readonly string[] DefaultFolders =
@@ -103,6 +104,10 @@ public sealed class DefCatalog
     /// <summary>Combat rules (F2.5), or the defaults if the content has none.</summary>
     public Bulwark.Sim.Combat.CombatRules CombatRules =>
         TryGet<CombatRulesDef>(CombatRulesId, out var def) ? def.ToRules() : Bulwark.Sim.Combat.CombatRules.Default;
+
+    /// <summary>Ping rules (F4.7), or the defaults if the content has none.</summary>
+    public Bulwark.Sim.Pings.PingRules PingRules =>
+        TryGet<PingRulesDef>(PingRulesId, out var def) ? def.ToRules() : Bulwark.Sim.Pings.PingRules.Default;
 
     /// <summary>Economy rules (F3.2), or the defaults if the content has none.</summary>
     public Bulwark.Sim.Td.EconomyRules EconomyRules =>

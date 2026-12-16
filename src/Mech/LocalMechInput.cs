@@ -75,7 +75,7 @@ public partial class LocalMechInput : Node, ISimTickable
         if (Bootstrap.CommandViewActive) return; // F4.1: Command View owns the mouse and keys
         switch (@event)
         {
-            case InputEventMouseMotion motion when Input.MouseMode == Input.MouseModeEnum.Captured:
+            case InputEventMouseMotion motion when Input.MouseMode == Input.MouseModeEnum.Captured && !Bootstrap.PingWheelOpen:
                 Look(-motion.Relative.X * MouseSensitivity, -motion.Relative.Y * MouseSensitivity * (InvertY ? -1f : 1f));
                 break;
             case InputEventMouseButton { Pressed: true } when CaptureMouseOnClick && Input.MouseMode != Input.MouseModeEnum.Captured:
@@ -101,7 +101,7 @@ public partial class LocalMechInput : Node, ISimTickable
         if (_suppressMouseFire && !Input.IsMouseButtonPressed(MouseButton.Left) && !Input.IsMouseButtonPressed(MouseButton.Right))
             _suppressMouseFire = false;
 
-        var stick = Bootstrap.CommandViewActive ? Vector2.Zero : Input.GetVector("look_left", "look_right", "look_up", "look_down");
+        var stick = Bootstrap.CommandViewActive || Bootstrap.PingWheelOpen ? Vector2.Zero : Input.GetVector("look_left", "look_right", "look_up", "look_down");
         if (stick != Vector2.Zero)
         {
             // Squared response curve: fine aim near the centre, full speed at the edge.
