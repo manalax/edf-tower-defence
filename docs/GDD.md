@@ -207,7 +207,7 @@ A squad belongs to the player who bought it, and only its owner can order it. Th
 
 ### 6.3 Team points (shared economy)
 - **Every enemy killed generates points** into a single **shared team pool**. Kills by players, emplacements and squads all count. Points arrive automatically with no pickups.
-- Each mission sets **starting points**. Bonus objectives can award lump sums.
+- Each mission sets **starting points**. Bonus objectives can award lump sums (as built, F5.3: awarded to the pool the moment an objective completes).
 - Points are spent on emplacements, upgrades and NPC squads by players with the right privilege.
 - Points do **not** carry over between missions. Credits (§11) are separate.
 - Scale *(tune, `data/rules/economy_rules.tres`)*: starting points 500 (until missions set their own), kill points Skitter 5 / Spitter 10, a global kill-point multiplier (1.0), and 75% of the price back when selling an emplacement. Points earned are also tracked per source (each player, the FOB turret, later emplacements and squads) for the debrief.
@@ -335,6 +335,12 @@ Optional objectives placed away from the FOB, which tempt players to leave the d
 - **Recover Data Cache**: reach it and hold out for N seconds. Grants a **secret unlock** on mission success.
 - **No-Leak**: no enemy reaches the FOB for the whole mission.
 Each mission has 1–3 bonus objectives. Completing specific ones (on success) grants **secret unlocks**: parts, weapons or emplacement types not sold in the shop.
+- As built (F5.3): objectives exist from prep on. Each can award team points the moment it completes, a debrief credits line (victory only) and a secret unlock id (shown as "UNLOCKED: ???" on a victory debrief; granted from M7).
+  - **Forward Hive:** 6,000 HP mound tied to one spawn point; 10 guards at deploy, +10 every 20 s up to 50 alive. Guards hold near it, chase players within a 25 m leash and don't hold a wave open. Destroying it closes its spawn point (its groups spawn from the others) and its guards march on the FOB.
+  - **Rescue:** a Rifle Team pinned far out; the first mech within 15 m leads it; within 20 m of the FOB's footprint it becomes that player's free squad (no cost, outside the 6-squad cap). Fails if wiped.
+  - **Data Cache:** 45 s upload while a (non-Downed) mech is within 12 m; pauses when empty; the first upload tick ambushes with 30 Skitters + 6 Spitters 35–45 m out.
+  - **No-Leak:** fails on the first enemy damage to the FOB (not its turret); completes on victory.
+  - The test mission has all four (beyond the 1–3, to playtest them).
 
 ### 10.3 Player-count & difficulty scaling
 - Enemy count and HP scale with the number of players (e.g. ×1.0 / ×1.5 / ×1.9 / ×2.2 *(tune)*). As built (F5.2): only a count multiplier hook on the spawner, fixed at ×1; the tables come with M6 (owner, 2026-12-17).
@@ -496,6 +502,7 @@ Agreed with the owner during the design interview (2026-12-10):
 
 - Mission flow (F5.1): no auto-revive between waves; world paused in the briefing; timers + host ready-up; 75% refund in prep only; payout as in §10.1 "as built"; waves end on "spawning done + no enemies" (the spawner is F5.2); F2 / Shift+F2 debug skip / win. Agreed 2026-12-17.
 - Spawner (F5.2): spawn groups on a timeline; three named spawn points on the greybox (north, west, east); player-count scaling is a ×1 count hook until M6; boss/elite telegraphs deferred until the first elite; steady trickle with scatter and queueing at the cap; debug spawns still hold a wave open; the strip shows "N LEFT" and Command View pulses active spawn points; test mission 150 → 300 → 600. Agreed 2026-12-17.
+- Bonus objectives (F5.3): points + debrief credits (victory only) + secret unlock id per objective; hive 6,000 HP with 10 guards, +10 / 20 s, cap 50, guards hold and don't block waves, released on its death; rescue squad follows the first mech within 15 m and becomes its free squad at the FOB; cache 45 s pausing upload with a one-time 30 + 6 ambush; No-Leak = any enemy FOB damage; available from prep; briefing list, world + Command View markers, debrief section (no HUD tracker); test mission has all four with hive 400/400, rescue 300/300, cache 200/600 + `secret.cache_test`, No-Leak 0/800. Agreed 2026-12-17.
 
 ## 18. Open Questions
 Add questions here instead of deciding them silently. Remove them once the owner answers (and add the answer to §17).

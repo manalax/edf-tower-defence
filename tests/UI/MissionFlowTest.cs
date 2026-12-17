@@ -44,6 +44,7 @@ public class MissionFlowTest
             AssertThat(clock.Paused).IsTrue();
             AssertThat(State(scene)["briefing"].AsBool()).IsTrue();
             AssertThat(State(scene)["briefing_waves"].AsInt32()).IsEqual(3);
+            AssertThat(State(scene)["briefing_objectives"].AsInt32()).IsEqual(4); // F5.3
             double t0 = clock.SimTime;
             await CvBuildTest.ProcessFrames(scene, 10);
             AssertThat(clock.SimTime).IsEqual(t0);
@@ -58,6 +59,16 @@ public class MissionFlowTest
             AssertThat(State(scene)["strip"].AsString()).Contains("PREP");
             AssertThat(sim.PhaseTimeLeft).IsLess(60f);
 
+            // F5.3: objectives exist from prep: the hive with its first guards, the stranded squad, markers, visuals.
+            var objectives = Bootstrap.Services.Get<ObjectiveSim>();
+            AssertThat(objectives.Objectives.Count).IsEqual(4);
+            AssertThat(Bootstrap.Services.Get<EnemySim>().GuardCount).IsEqual(10);
+            AssertThat(Bootstrap.Services.Get<Bulwark.Sim.Squads.SquadSim>().Get(objectives.Objectives[1].SquadId)).IsNotNull();
+            await CvBuildTest.ProcessFrames(scene, 3);
+            var layer = (Godot.Collections.Dictionary)scene.FindChild("ObjectivesLayer", true, false)!.Get("state");
+            AssertThat(layer["markers"].AsInt32()).IsEqual(3);
+            AssertThat(((Bulwark.Presentation.ObjectiveView)scene.FindChild("ObjectiveView", true, false)!).ShownCount).IsEqual(2);
+
             runner.SimulateKeyPressed(Key.Enter); // ready
             await SimSeconds(scene, 0.2);
             await CvBuildTest.ProcessFrames(scene, 2);
@@ -71,8 +82,11 @@ public class MissionFlowTest
             var world = Bootstrap.Services.Get<Bulwark.Sim.World.SimWorld>();
             var north = world.SpawnPoints[world.SpawnPointIndex("north")];
             await SimSeconds(scene, 1.0);
-            AssertThat(enemies.Count).IsGreater(0);
-            var first = enemies.Position[enemies.ActiveSlot(0)];
+            AssertThat(enemies.WaveCount).IsGreater(0);
+            int firstSlot = -1;
+            for (int i = 0; i < enemies.Count && firstSlot < 0; i++)
+                if (enemies.GuardTag[enemies.ActiveSlot(i)] == 0) firstSlot = enemies.ActiveSlot(i); // skip hive guards
+            var first = enemies.Position[firstSlot];
             AssertThat(new Vector2(first.X - north.X, first.Z - north.Z).Length()).IsLess(20f);
             AssertThat(sim.SpawningDone).IsFalse();
             AssertThat(sim.WaveRemaining).IsGreater(140);
@@ -91,6 +105,12 @@ public class MissionFlowTest
             await CvBuildTest.ProcessFrames(scene, 2);
             AssertThat(State(scene)["strip"].AsString()).Contains("INTERMISSION");
 
+            // F5.3: destroying the hive closes the west spawn point.
+            var spawnWorld = Bootstrap.Services.Get<Bulwark.Sim.World.SimWorld>();
+            objectives.DamageHive(0, 100_000f, 1);
+            AssertThat(objectives.Objectives[0].Status).IsEqual(ObjectiveStatus.Complete);
+            AssertThat(spawnWorld.SpawnPointEnabled[spawnWorld.SpawnPointIndex("west")]).IsFalse();
+
             // Force victory → debrief with the payout; Enter restarts at the briefing.
             b.SendDebugMission(1);
             await SimSeconds(scene, 0.2);
@@ -98,13 +118,17 @@ public class MissionFlowTest
             AssertThat(sim.Phase).IsEqual(MissionPhase.Victory);
             AssertThat(State(scene)["debrief"].AsBool()).IsTrue();
             AssertThat(State(scene)["victory"].AsBool()).IsTrue();
-            AssertThat(State(scene)["payout_lines"].AsInt32()).IsEqual(4);
+            // Base 4 lines + "Bonus" for the hive, plus No-Leak if no enemy reached the FOB in this short run.
+            AssertThat(State(scene)["payout_lines"].AsInt32()).IsBetween(5, 6);
+            AssertThat(State(scene)["debrief_objectives"].AsInt32()).IsEqual(4);
             AssertThat(State(scene)["payout_total"].AsInt32()).IsGreaterEqual(1000 + 300);
 
             Bootstrap.ResetMissionState(); // the reset half of the debrief's restart (no scene reload in tests)
             await CvBuildTest.ProcessFrames(scene, 2);
             AssertThat(sim.Phase).IsEqual(MissionPhase.Briefing);
             AssertThat(clock.Paused).IsTrue();
+            AssertThat(objectives.Objectives.Count).IsEqual(0);
+            AssertThat(spawnWorld.SpawnPointEnabled[spawnWorld.SpawnPointIndex("west")]).IsTrue();
         }
         finally
         {

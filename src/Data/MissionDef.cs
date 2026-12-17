@@ -37,8 +37,13 @@ public partial class MissionDef : DefBase
     /// <summary>Defeat pays this fraction of the per-wave and kill parts (no base, no FOB bonus).</summary>
     [Export] public float DefeatFraction { get; set; } = 0.5f;
 
+    /// <summary>Bonus objectives (F5.3, GDD §10.2; 1–3 for real missions).</summary>
+    [Export] public Godot.Collections.Array<ObjectiveDef> Objectives { get; set; } = new();
+
     public MissionStats ToStats()
     {
+        var objectives = new ObjectiveStats[Objectives.Count];
+        for (int i = 0; i < objectives.Length; i++) objectives[i] = Objectives[i].ToStats();
         var waves = new WaveStats[Waves.Count];
         for (int i = 0; i < waves.Length; i++) waves[i] = Waves[i].ToStats();
         return new MissionStats
@@ -47,7 +52,7 @@ public partial class MissionDef : DefBase
             IntermissionSeconds = IntermissionSeconds, BriefingAutoDeploySeconds = BriefingAutoDeploySeconds,
             StartingPoints = StartingPoints, EnemyIds = EnemyIds is { Length: > 0 } ? EnemyIds : DeriveEnemyIds(waves), BasePayout = BasePayout,
             PerWavePayout = PerWavePayout, CreditsPerKillPoint = CreditsPerKillPoint, FobBonusFraction = FobBonusFraction,
-            DefeatFraction = DefeatFraction,
+            DefeatFraction = DefeatFraction, Objectives = objectives,
         };
     }
 
@@ -86,5 +91,30 @@ public partial class MissionDef : DefBase
         NonNegative(p, nameof(CreditsPerKillPoint), CreditsPerKillPoint);
         NonNegative(p, nameof(FobBonusFraction), FobBonusFraction);
         if (DefeatFraction is < 0f or > 1f) p.Add("DefeatFraction must be in 0..1.");
+        for (int i = 0; i < Objectives.Count; i++)
+        {
+            var o = Objectives[i];
+            string at = $"Objectives[{i}]";
+            if (o is null) { p.Add($"{at} is empty."); continue; }
+            if (string.IsNullOrEmpty(o.DisplayName)) p.Add($"{at} needs a DisplayName.");
+            if (o.Kind != ObjectiveKind.NoLeak && string.IsNullOrEmpty(o.MarkerId)) p.Add($"{at} needs a MarkerId.");
+            if (o.RewardPoints < 0 || o.RewardCredits < 0) p.Add($"{at} rewards must be >= 0.");
+            if (!string.IsNullOrEmpty(o.SecretUnlockId) && !o.SecretUnlockId.StartsWith("secret.", System.StringComparison.Ordinal))
+                p.Add($"{at}.SecretUnlockId must be a 'secret.' id.");
+            switch (o.Kind)
+            {
+                case ObjectiveKind.Hive:
+                    if (o.HiveHp <= 0f || o.HiveRadius <= 0f) p.Add($"{at} hive needs HP and radius > 0.");
+                    if (o.GuardInterval <= 0f || o.GuardCap < 0 || o.GuardBatch < 0 || o.GuardsStart < 0) p.Add($"{at} guard numbers are invalid.");
+                    break;
+                case ObjectiveKind.Rescue:
+                    if (o.RescueRadius <= 0f) p.Add($"{at}.RescueRadius must be > 0.");
+                    break;
+                case ObjectiveKind.Cache:
+                    if (o.CacheRadius <= 0f || o.CacheSeconds <= 0f) p.Add($"{at} cache needs radius and seconds > 0.");
+                    if (o.AmbushMax < o.AmbushMin) p.Add($"{at}.AmbushMax must be >= AmbushMin.");
+                    break;
+            }
+        }
     }
 }

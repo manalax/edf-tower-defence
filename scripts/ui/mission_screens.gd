@@ -142,7 +142,9 @@ func _draw_strip(vp: Vector2, p: int) -> void:
 func _draw_briefing(vp: Vector2) -> void:
 	var info: Dictionary = _bootstrap.GetMissionInfo()
 	_panel.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.0, 0.02, 0.04, 0.78))
-	var box := Rect2(vp.x * 0.5 - 420, vp.y * 0.5 - 260, 840, 520)
+	var objectives: Array = info.get("objectives", [])
+	var box_h := 520.0 + (60.0 + 30.0 * objectives.size() if objectives.size() > 0 else 0.0)
+	var box := Rect2(vp.x * 0.5 - 420, vp.y * 0.5 - box_h * 0.5, 840, box_h)
 	_panel.draw_rect(box, Color(0.02, 0.06, 0.08, 0.9))
 	HudStyle.draw_corners(_panel, box, 26.0, HudStyle.CYAN, HudStyle.LINE)
 	var x := box.position.x + 48
@@ -166,6 +168,22 @@ func _draw_briefing(vp: Vector2) -> void:
 		HudStyle.draw_text(_panel, Vector2(x, y), r[0], HudStyle.FONT_SMALL, HudStyle.CYAN_DIM)
 		HudStyle.draw_text(_panel, Vector2(x + 260, y), r[1], HudStyle.FONT_MED, HudStyle.CYAN)
 		y += 34
+	if objectives.size() > 0:
+		# F5.3: bonus objectives with their rewards.
+		y += 16
+		HudStyle.draw_text(_panel, Vector2(x, y), "BONUS OBJECTIVES", HudStyle.FONT_SMALL, HudStyle.CYAN_DIM)
+		y += 32
+		for o in objectives:
+			var reward := []
+			if int(o[3]) > 0:
+				reward.append("+%d pts" % int(o[3]))
+			if int(o[4]) > 0:
+				reward.append("+%d cr" % int(o[4]))
+			if bool(o[5]):
+				reward.append("??? unlock")
+			HudStyle.draw_text(_panel, Vector2(x, y), "◆ " + str(o[1]), HudStyle.FONT_SMALL, HudStyle.AMBER)
+			HudStyle.draw_text(_panel, Vector2(x, y), " · ".join(PackedStringArray(reward)), HudStyle.FONT_SMALL, HudStyle.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, w)
+			y += 30
 	var auto: float = info.get("auto_deploy", 15.0)
 	var hint := "ENTER / A  DEPLOY   ·   AUTO %d s" % maxi(0, ceili(auto - _briefing_t))
 	if HudStyle.blink(0.7):
@@ -173,17 +191,18 @@ func _draw_briefing(vp: Vector2) -> void:
 	state.briefing = true
 	state.briefing_name = info.get("name", "")
 	state.briefing_waves = info.get("waves", 0)
+	state.briefing_objectives = objectives.size()
 
 
 func _draw_debrief(vp: Vector2, victory: bool) -> void:
 	var d: Dictionary = _bootstrap.GetDebrief()
 	var accent := HudStyle.CYAN if victory else HudStyle.RED
 	_panel.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.0, 0.0, 0.0, 0.6))
-	var box := Rect2(vp.x * 0.5 - 400, vp.y * 0.5 - 300, 800, 600)
+	var box := Rect2(vp.x * 0.5 - 560, vp.y * 0.5 - 330, 1120, 660)
 	_panel.draw_rect(box, Color(0.02, 0.05, 0.07, 0.9) if victory else Color(0.08, 0.02, 0.02, 0.9))
 	HudStyle.draw_corners(_panel, box, 26.0, accent, HudStyle.LINE)
 	var x := box.position.x + 60
-	var w := box.size.x - 120
+	var w := box.size.x * 0.5 - 90
 	var y := box.position.y + 78
 	HudStyle.draw_text(_panel, Vector2(box.position.x, y), "MISSION COMPLETE" if victory else "MISSION FAILED", HudStyle.FONT_BIG, accent, HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
 	y += 40
@@ -204,8 +223,23 @@ func _draw_debrief(vp: Vector2, victory: bool) -> void:
 		HudStyle.draw_text(_panel, Vector2(x, y), r[0], HudStyle.FONT_SMALL, HudStyle.CYAN_DIM)
 		HudStyle.draw_text(_panel, Vector2(x, y), r[1], HudStyle.FONT_MED, HudStyle.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, w)
 		y += 30
-	y += 16
-	_panel.draw_line(Vector2(x, y - 14), Vector2(x + w, y - 14), HudStyle.CYAN_DIM, 1.0)
+	# F5.3: bonus objectives (left column, under the stats).
+	var objectives: Array = d.get("objectives", [])
+	if objectives.size() > 0:
+		y += 16
+		_panel.draw_line(Vector2(x, y - 14), Vector2(x + w, y - 14), HudStyle.CYAN_DIM, 1.0)
+		HudStyle.draw_text(_panel, Vector2(x, y + 8), "BONUS OBJECTIVES", HudStyle.FONT_SMALL, accent)
+		y += 38
+		for o in objectives:
+			var st: int = o[1]
+			var st_text: String = ["INCOMPLETE", "COMPLETE", "FAILED"][st]
+			var st_col: Color = [HudStyle.CYAN_DIM, HudStyle.CYAN, HudStyle.RED][st]
+			HudStyle.draw_text(_panel, Vector2(x, y), str(o[0]), HudStyle.FONT_SMALL, HudStyle.WHITE)
+			HudStyle.draw_text(_panel, Vector2(x, y), st_text, HudStyle.FONT_SMALL, st_col, HORIZONTAL_ALIGNMENT_RIGHT, w)
+			y += 26
+	# Payout (right column).
+	x = box.position.x + box.size.x * 0.5 + 30
+	y = box.position.y + 164
 	HudStyle.draw_text(_panel, Vector2(x, y + 8), "PAYOUT", HudStyle.FONT_SMALL, accent)
 	y += 38
 	var lines: Array = d.get("payout", [])
@@ -215,12 +249,19 @@ func _draw_debrief(vp: Vector2, victory: bool) -> void:
 		y += 26
 	HudStyle.draw_text(_panel, Vector2(x, y + 8), "TOTAL", HudStyle.FONT_MED, accent)
 	HudStyle.draw_text(_panel, Vector2(x, y + 8), "%d cr" % int(d.get("payout_total", 0)), HudStyle.FONT_MED, accent, HORIZONTAL_ALIGNMENT_RIGHT, w)
+	var unlocks: Array = d.get("unlocks", [])
+	y += 54
+	for u in unlocks:
+		HudStyle.draw_text(_panel, Vector2(x, y), "UNLOCKED: ???", HudStyle.FONT_MED, Color(1.0, 0.86, 0.35, 0.95))
+		y += 30
 	if HudStyle.blink(0.7):
 		HudStyle.draw_text(_panel, Vector2(box.position.x, box.end.y - 30), "ENTER / A  RESTART", HudStyle.FONT_SMALL, HudStyle.WHITE, HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
 	state.debrief = true
 	state.victory = victory
 	state.payout_lines = lines.size()
 	state.payout_total = d.get("payout_total", 0)
+	state.debrief_objectives = objectives.size()
+	state.unlocks = unlocks.size()
 
 
 static func _wrap(text: String, width: int) -> PackedStringArray:

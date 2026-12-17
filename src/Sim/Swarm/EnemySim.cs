@@ -133,6 +133,23 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     /// <summary>Bite clip progress 0..1 (≥ 1 = clip finished), for the renderer.</summary>
     public readonly float[] AttackPhase;
 
+    /// <summary>Non-zero = a guard of objective <c>tag − 1</c> (F5.3): holds near <see cref="GuardHome"/> instead of
+    /// following the route, and doesn't count toward wave clearing.</summary>
+    public readonly byte[] GuardTag;
+    public readonly Vector3[] GuardHome;
+
+    /// <summary>A guard drops a target once it is this far from home, m.</summary>
+    public readonly float[] GuardLeash;
+
+    /// <summary>Guards mill within this distance of home, m.</summary>
+    public const float GuardPostRadius = 8f;
+
+    /// <summary>Live guards (any tag).</summary>
+    public int GuardCount { get; private set; }
+
+    /// <summary>Live enemies that count toward a wave (everything but guards).</summary>
+    public int WaveCount => Count - GuardCount;
+
     private readonly int[] _active;
     private readonly int[] _activeIndex;
     private readonly int[] _free;
@@ -176,6 +193,9 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         OnBlocker = new byte[capacity];
         AttackTimer = new float[capacity];
         AttackPhase = new float[capacity];
+        GuardTag = new byte[capacity];
+        GuardHome = new Vector3[capacity];
+        GuardLeash = new float[capacity];
         _active = new int[capacity];
         _activeIndex = new int[capacity];
         _free = new int[capacity];
@@ -269,6 +289,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         Velocity[slot] = Vector3.Zero;
         Heading[slot] = PrevHeading[slot] = 0f;
         TypeId[slot] = typeId;
+        GuardTag[slot] = 0;
         Hp[slot] = type.MaxHp;
         State[slot] = EnemyState.Advancing;
         SpeedScale[slot] = 1f + (NextFloat() * 2f - 1f) * type.SpeedVariance;
@@ -304,11 +325,47 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
         return spawned;
     }
 
+    /// <summary>Spawns a guard of an objective (F5.3) posted at <paramref name="home"/>. Returns its NetId or 0.</summary>
+    public ushort SpawnGuard(byte typeId, Vector3 position, byte tag, Vector3 home, float leash)
+    {
+        if (tag == 0) throw new ArgumentOutOfRangeException(nameof(tag));
+        ushort id = Spawn(typeId, position);
+        if (id == 0) return 0;
+        int slot = _slotByNetId[id];
+        GuardTag[slot] = tag;
+        GuardHome[slot] = home;
+        GuardLeash[slot] = leash;
+        GuardCount++;
+        return id;
+    }
+
+    /// <summary>Live guards with <paramref name="tag"/>.</summary>
+    public int CountGuards(byte tag)
+    {
+        int n = 0;
+        for (int i = 0; i < Count; i++) if (GuardTag[_active[i]] == tag) n++;
+        return n;
+    }
+
+    /// <summary>Guards of <paramref name="tag"/> lose their post and march like normal enemies.</summary>
+    public void ReleaseGuards(byte tag)
+    {
+        for (int i = 0; i < Count; i++)
+        {
+            int s = _active[i];
+            if (GuardTag[s] != tag) continue;
+            GuardTag[s] = 0;
+            GuardCount--;
+        }
+    }
+
     public void Despawn(int slot, DespawnReason reason)
     {
         int index = _activeIndex[slot];
         if (index < 0) throw new InvalidOperationException($"Enemy slot {slot} is not alive.");
         if (State[slot] == EnemyState.AtGoal) AtGoalCount--;
+        if (GuardTag[slot] != 0) GuardCount--;
+        GuardTag[slot] = 0;
         ushort id = NetId[slot];
         _slotByNetId[id] = -1;
         int last = _active[--Count];
@@ -328,6 +385,7 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
     private void ResetSlots()
     {
         Count = 0;
+        GuardCount = 0;
         _freeCount = Capacity;
         for (int i = 0; i < Capacity; i++)
         {
@@ -405,7 +463,8 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
                 if (TargetId[s] != 0)
                 {
                     target = TargetIndexOf(TargetId[s]);
-                    if (target < 0 || (OnBlocker[s] == 0 && Bulwark.Sim.Combat.AggroGeometry.CoreDistance(_tFeet[target], _tHalf[target], pos) > type.AggroRadius * type.LeashFactor))
+                    if (target < 0 || (OnBlocker[s] == 0 && Bulwark.Sim.Combat.AggroGeometry.CoreDistance(_tFeet[target], _tHalf[target], pos) > type.AggroRadius * type.LeashFactor)
+                        || (GuardTag[s] != 0 && HorizontalDistance(pos, GuardHome[s]) > GuardLeash[s]))
                     {
                         target = -1;
                         Disengage(s);
@@ -497,6 +556,15 @@ public sealed class EnemySim : ISimTickable, ILockTargetSource
                 }
                 engaged++;
                 if (OnBlocker[s] != 0) blockerAttackers++;
+            }
+            else if (GuardTag[s] != 0)
+            {
+                // Hive guard (F5.3): no route; drift back to its post and mill there.
+                var h = GuardHome[s];
+                float hx = h.X - pos.X, hz = h.Z - pos.Z;
+                float hd = MathF.Sqrt(hx * hx + hz * hz);
+                if (hd > GuardPostRadius) { dirX = hx / hd; dirZ = hz / hd; speedScale = 0.6f; }
+                else { dirX = dirZ = 0f; }
             }
             else
             {

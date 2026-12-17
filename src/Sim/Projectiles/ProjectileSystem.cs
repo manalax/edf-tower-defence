@@ -29,6 +29,9 @@ public sealed class CombatTargets
 
     public Bulwark.Sim.Corpses.CorpseSim? Corpses { get; set; }
 
+    /// <summary>Enemy structures (F5.3 Forward Hives). Null = none.</summary>
+    public Bulwark.Sim.Combat.IHostileStructures? Structures { get; set; }
+
     public Bulwark.Sim.Combat.CombatRules Rules { get; set; } = Bulwark.Sim.Combat.CombatRules.Default;
 
     /// <summary>Mechs and other aggro targets; Player-kind ones take explosion splash (F2.8). Null = none.</summary>
@@ -77,6 +80,9 @@ public sealed class ProjectileSystem : ISimTickable
     public long EnemyHits { get; private set; }
 
     public long CorpseHits { get; private set; }
+
+    /// <summary>Direct hits on enemy structures (F5.3).</summary>
+    public long StructureHits { get; private set; }
 
     /// <summary>Explosion splash hits on mechs (F2.8).</summary>
     public long MechSplashHits { get; private set; }
@@ -162,7 +168,7 @@ public sealed class ProjectileSystem : ISimTickable
 
             // Bodies: swarm enemies and corpses (spatial hashes).
             var combat = Combat;
-            int hitEnemy = -1, hitCorpse = -1;
+            int hitEnemy = -1, hitCorpse = -1, hitStructure = -1;
             if (combat?.Enemies is { } enemies && enemies.RaycastEnemies(from, to, out int es, out float et) && et < bestT)
             {
                 bestT = et;
@@ -182,6 +188,22 @@ public sealed class ProjectileSystem : ISimTickable
                 hitNormal = n.LengthSquared() > 1e-6f ? n.Normalized() : -vel.Normalized();
                 surface = ImpactSurface.Corpse;
             }
+            if (combat?.Structures is { } structures)
+            {
+                for (int k = 0; k < structures.StructureCount; k++)
+                {
+                    if (!structures.StructureAlive(k)) continue;
+                    var c = structures.StructureCentre(k);
+                    if (!Bulwark.Sim.Combat.StructureGeometry.SegmentSphere(from, to, c, structures.StructureRadius(k), out float sth) || sth >= bestT) continue;
+                    bestT = sth;
+                    hitStructure = k;
+                    hitEnemy = hitCorpse = -1;
+                    hitPoint = from + (to - from) * sth;
+                    var n = hitPoint - c;
+                    hitNormal = n.LengthSquared() > 1e-6f ? n.Normalized() : -vel.Normalized();
+                    surface = ImpactSurface.Target;
+                }
+            }
 
             // Proximity fuse on the homing target (only if it comes before any world hit).
             if (homing)
@@ -196,6 +218,7 @@ public sealed class ProjectileSystem : ISimTickable
                     bestT = ct;
                     hitCorpse = -1;
                     hitEnemy = combat?.Enemies is { } en && homingId is > 0 and < 65536 ? en.SlotOf((ushort)homingId) : -1;
+                    hitStructure = combat?.Structures?.StructureOfTargetId(homingId) ?? -1;
                     hitPoint = closest;
                     var away = closest - target.Position;
                     hitNormal = away.LengthSquared() > 1e-6f ? away.Normalized() : -vel.Normalized();
@@ -205,7 +228,7 @@ public sealed class ProjectileSystem : ISimTickable
 
             if (bestT <= 1f)
             {
-                if (combat is not null) ApplyHit(combat, s, hitEnemy, hitCorpse, hitPoint, vel);
+                if (combat is not null) ApplyHit(combat, s, hitEnemy, hitCorpse, hitStructure, hitPoint, vel);
                 _events?.Publish(new ProjectileImpact(hitPoint, hitNormal, surface, pool.VisualId[s], pool.OwnerId[s], pool.Damage[s], pool.DamageType[s]));
                 pool.Free(s);
                 impacts++;
@@ -226,7 +249,7 @@ public sealed class ProjectileSystem : ISimTickable
     /// <see cref="Bulwark.Sim.Combat.DamageResolver"/>; splash is kinetic with linear falloff and skips the
     /// direct victim.
     /// </summary>
-    private void ApplyHit(CombatTargets combat, int s, int hitEnemy, int hitCorpse, Vector3 point, Vector3 vel)
+    private void ApplyHit(CombatTargets combat, int s, int hitEnemy, int hitCorpse, int hitStructure, Vector3 point, Vector3 vel)
     {
         var pool = Pool;
         float speed = vel.Length();
@@ -254,10 +277,31 @@ public sealed class ProjectileSystem : ISimTickable
             hitCorpse = corpses.IsAlive(hitCorpse) ? hitCorpse : -2; // gibbed: skip in splash
         }
 
+        var structs = combat.Structures;
+        if (hitStructure >= 0 && structs is not null && structs.StructureAlive(hitStructure))
+        {
+            // F5.3: an enemy structure (Forward Hive) is an Enemy-side victim with no armour.
+            var r = Resolve(combat, attacker, Bulwark.Sim.Combat.CombatantKind.Enemy, pool.Damage[s], type, 0f, null, 0, rules);
+            structs.DamageStructure(hitStructure, r.Damage, owner);
+            StructureHits++;
+        }
+
         float radius = pool.SplashRadius[s];
         if (radius <= 0f) return;
         float splashDamage = pool.Damage[s];
         float splashImpulse = pool.Impulse[s];
+        if (structs is not null)
+        {
+            for (int k = 0; k < structs.StructureCount; k++)
+            {
+                if (k == hitStructure || !structs.StructureAlive(k)) continue;
+                float d = MathF.Max(0f, point.DistanceTo(structs.StructureCentre(k)) - structs.StructureRadius(k));
+                float f = Bulwark.Sim.Combat.DamageResolver.SplashFraction(d, radius, rules);
+                if (f <= 0f || d > radius) continue;
+                var r = Resolve(combat, attacker, Bulwark.Sim.Combat.CombatantKind.Enemy, splashDamage * f, Bulwark.Mech.DamageType.Kinetic, 0f, null, 0, rules);
+                structs.DamageStructure(k, r.Damage, owner);
+            }
+        }
         if (enemies is not null)
         {
             int n = enemies.EnemiesInRadius(point, radius, _splash);

@@ -58,13 +58,26 @@ public sealed class MissionStats
     public float CreditsPerKillPoint = 1f;
     public float FobBonusFraction = 0.5f;
     public float DefeatFraction = 0.5f;
+    public ObjectiveStats[] Objectives = Array.Empty<ObjectiveStats>();
 
     /// <summary>
     /// Cross-reference check (F5.2): every group's enemy id must exist and every named spawn point must be on the map.
     /// </summary>
-    public List<string> CheckRefs(Func<string, bool> enemyExists, string[] spawnPointIds)
+    public List<string> CheckRefs(Func<string, bool> enemyExists, string[] spawnPointIds,
+        Func<string, bool>? markerExists = null, Func<string, bool>? squadExists = null)
     {
         var p = new List<string>();
+        foreach (var o in Objectives)
+        {
+            string at = $"Objective '{o.DisplayName}'";
+            if (o.NeedsMarker && markerExists is not null && !markerExists(o.MarkerId)) p.Add($"{at}: unknown map marker '{o.MarkerId}'.");
+            if (o.Kind == ObjectiveKind.Hive)
+            {
+                if (Array.IndexOf(spawnPointIds, o.SpawnPointId) < 0) p.Add($"{at}: unknown spawn point '{o.SpawnPointId}'.");
+                if (!enemyExists(o.GuardEnemyId)) p.Add($"{at}: unknown guard enemy '{o.GuardEnemyId}'.");
+            }
+            if (o.Kind == ObjectiveKind.Rescue && squadExists is not null && !squadExists(o.SquadId)) p.Add($"{at}: unknown squad '{o.SquadId}'.");
+        }
         for (int w = 0; w < Waves.Length; w++)
             foreach (var g in Waves[w].Groups)
             {
@@ -96,7 +109,8 @@ public static class MissionPayout
     /// GDD §10.1 debrief. Victory = base + per-wave × waves cleared + credits per kill point × kill points earned
     /// + FOB bonus (fraction × base × FOB HP fraction). Defeat = defeat fraction × (per-wave + kill parts).
     /// </summary>
-    public static List<PayoutLine> Compute(MissionStats m, bool victory, int wavesCleared, long killPointsEarned, float fobHpFraction)
+    public static List<PayoutLine> Compute(MissionStats m, bool victory, int wavesCleared, long killPointsEarned, float fobHpFraction,
+        IReadOnlyList<ObjectiveState>? objectives = null)
     {
         var lines = new List<PayoutLine>(4);
         int waves = m.PerWavePayout * Math.Max(0, wavesCleared);
@@ -108,6 +122,11 @@ public static class MissionPayout
             lines.Add(new PayoutLine("Kills", kills));
             lines.Add(new PayoutLine($"FOB intact {(int)MathF.Round(Math.Clamp(fobHpFraction, 0f, 1f) * 100f)}%",
                 (int)MathF.Round(m.FobBonusFraction * m.BasePayout * Math.Clamp(fobHpFraction, 0f, 1f))));
+            // F5.3: completed bonus objectives pay their credits on victory only.
+            if (objectives is not null)
+                foreach (var o in objectives)
+                    if (o.Status == ObjectiveStatus.Complete && o.Stats.RewardCredits > 0)
+                        lines.Add(new PayoutLine($"Bonus: {o.Stats.DisplayName}", o.Stats.RewardCredits));
         }
         else
         {
@@ -146,6 +165,9 @@ public sealed class MissionSim : ISimTickable
     public EmplacementSim? Emplacements { get; set; }
     public MissionFailWatcher? Watcher { get; set; }
 
+    /// <summary>Bonus objectives (F5.3): loaded on deploy, ticking while the mission is played.</summary>
+    public ObjectiveSim? Objectives { get; set; }
+
     /// <summary>Spawns each wave's groups (F5.2). Without one, waves rely on debug spawns.</summary>
     public WaveSpawner? Spawner { get; set; }
 
@@ -170,7 +192,7 @@ public sealed class MissionSim : ISimTickable
     public bool SpawningDone => _spawningOverride ?? Spawner?.Done ?? true;
 
     /// <summary>Enemies alive plus still to spawn this wave (HUD).</summary>
-    public int WaveRemaining => (Enemies?.Count ?? 0) + (Phase == MissionPhase.Wave ? Spawner?.Remaining ?? 0 : 0);
+    public int WaveRemaining => (Enemies?.WaveCount ?? 0) + (Phase == MissionPhase.Wave ? Spawner?.Remaining ?? 0 : 0);
 
     private bool? _spawningOverride;
 
@@ -194,6 +216,7 @@ public sealed class MissionSim : ISimTickable
     {
         Mission = null;
         CurrentWave = -1;
+        Objectives?.Reset();
         SetPhase(MissionPhase.None);
     }
 
@@ -219,6 +242,7 @@ public sealed class MissionSim : ISimTickable
         Cause = "";
         FobHpFractionAtEnd = 1f;
         _spawningOverride = null;
+        Objectives?.Reset();
         if (Mission!.StartingPoints >= 0) Points?.Reset(Mission.StartingPoints);
         SetPhase(MissionPhase.Briefing);
     }
@@ -228,6 +252,7 @@ public sealed class MissionSim : ISimTickable
     {
         if (Phase != MissionPhase.Briefing) return false;
         PhaseTimeLeft = Mission!.PrepSeconds;
+        Objectives?.Load(Mission.Objectives);
         SetPhase(MissionPhase.Prep);
         return true;
     }
@@ -275,7 +300,7 @@ public sealed class MissionSim : ISimTickable
                 break;
             case MissionPhase.Wave:
                 WaveElapsed += dt;
-                bool empty = (Enemies?.Count ?? 0) == 0;
+                bool empty = (Enemies?.WaveCount ?? 0) == 0; // hive guards (F5.3) don't hold a wave open
                 _clearTimer = SpawningDone && empty ? _clearTimer + dt : 0f;
                 if (_clearTimer >= ClearGrace) EndWave(false, tick);
                 else if (WaveElapsed >= Mission!.Waves[CurrentWave].MaxDuration) EndWave(true, tick);
@@ -311,6 +336,7 @@ public sealed class MissionSim : ISimTickable
     private void WinMission(long tick)
     {
         FobHpFractionAtEnd = FobFraction();
+        Objectives?.OnVictory();
         SetPhase(MissionPhase.Victory);
         _events?.Publish(new MissionVictory(tick, MissionSeconds));
     }
@@ -327,7 +353,7 @@ public sealed class MissionSim : ISimTickable
 
     public List<PayoutLine> Payout() =>
         Mission is null ? new List<PayoutLine>()
-            : MissionPayout.Compute(Mission, Phase == MissionPhase.Victory, WavesCleared, Points?.KillPointsEarned ?? 0, FobHpFractionAtEnd);
+            : MissionPayout.Compute(Mission, Phase == MissionPhase.Victory, WavesCleared, Points?.KillPointsEarned ?? 0, FobHpFractionAtEnd, Objectives?.Objectives);
 
     private void SetPhase(MissionPhase phase)
     {
@@ -343,6 +369,7 @@ public sealed class MissionSim : ISimTickable
         if (Emplacements is not null) Emplacements.PrepPhase = Phase == MissionPhase.Prep;
         // Sandbox (None) keeps the F2.9 fail rule; a loaded mission only fails while being played.
         if (Watcher is not null) Watcher.Enabled = Phase == MissionPhase.None || IsPlaying;
+        if (Objectives is not null) Objectives.Running = IsPlaying;
     }
 
     /// <summary>Re-applies the gates after the service references are set.</summary>

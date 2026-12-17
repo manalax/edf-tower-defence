@@ -151,6 +151,29 @@ public class GreyboxMapTest
         }
     }
 
+    /// <summary>F5.3: objective markers (hive, rescue, cache) on free ground with a route to the FOB.</summary>
+    [TestCase]
+    public async Task ObjectiveMarkersAreReachable()
+    {
+        var runner = ISceneRunner.Load(ScenePath, autoFree: true);
+        var world = Bulwark.Core.Bootstrap.Services.Get<SimWorld>();
+        for (int i = 0; i < 600 && world.Flow is null; i++) await runner.SimulateFrames(1);
+        AssertThat(world.Flow).IsNotNull();
+        var hf = LoadHeightField();
+        var ids = new[] { "hive_west", "rescue_ne", "cache_east" };
+        foreach (var id in ids)
+            if (world.ObjectiveMarkers.TryGetValue(id, out var q)) GD.Print($"[F5.3] marker '{id}' at ({q.X:F0}, {q.Z:F0}) terrain {hf.Sample(q.X, q.Z):F2} m");
+        foreach (var id in ids)
+        {
+            AssertThat(world.ObjectiveMarkers.ContainsKey(id)).IsTrue();
+            var p = world.ObjectiveMarkers[id];
+            AssertThat(MathF.Abs(p.Y - hf.Sample(p.X, p.Z))).IsLess(Tolerance);
+            AssertThat(world.Flow!.IsSolidAt(p.X, p.Z)).IsFalse();
+            float d = world.Flow.Distance[world.Flow.Grid.IndexOf(p.X, p.Z)];
+            AssertThat(float.IsFinite(d) && d < 1e6f).IsTrue();
+        }
+    }
+
     private static HeightField LoadHeightField() => GD.Load<HeightFieldData>(HeightFieldPath).ToHeightField();
 
     private static GodotObject TerrainData(ISceneRunner runner)

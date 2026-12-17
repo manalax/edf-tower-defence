@@ -83,6 +83,9 @@ public sealed class Squad
     public int Id { get; }
     public int TypeIndex { get; }
     public int Owner { get; internal set; }
+
+    /// <summary>Not bought (F5.3 rescued squad): outside <see cref="SquadSim.MaxSquads"/>. Owner 0 = nobody can order it.</summary>
+    public bool Free { get; internal set; }
     public SquadOrderKind Order { get; internal set; } = SquadOrderKind.HoldArea;
     public Vector3 OrderPoint { get; internal set; }
     public float OrderRadius { get; internal set; }
@@ -227,11 +230,18 @@ public sealed class SquadSim : ISimTickable
     public Bulwark.Net.Commands.RejectReason CheckBuy(int typeIndex)
     {
         if (typeIndex < 0 || typeIndex >= Types.Count) return Bulwark.Net.Commands.RejectReason.InvalidArgument;
-        if (_squads.Count >= MaxSquads) return Bulwark.Net.Commands.RejectReason.InvalidState;
+        if (BoughtCount() >= MaxSquads) return Bulwark.Net.Commands.RejectReason.InvalidState;
         if (Fob is not { Active: true }) return Bulwark.Net.Commands.RejectReason.InvalidState;
         if (FreeSlots() < Types[typeIndex].Members) return Bulwark.Net.Commands.RejectReason.InvalidState;
         if (Points is { } p && !p.CanAfford(Types[typeIndex].Cost)) return Bulwark.Net.Commands.RejectReason.InsufficientPoints;
         return Bulwark.Net.Commands.RejectReason.None;
+    }
+
+    private int BoughtCount()
+    {
+        int n = 0;
+        foreach (var sq in _squads) if (!sq.Free) n++;
+        return n;
     }
 
     private int FreeSlots()
@@ -246,20 +256,43 @@ public sealed class SquadSim : ISimTickable
         if (CheckBuy(typeIndex) != Bulwark.Net.Commands.RejectReason.None) return null;
         ref readonly var t = ref Types[typeIndex];
         if (Points is { } p && !p.TrySpend(t.Cost, owner)) return null;
-        var sq = new Squad(_nextSquadId++, typeIndex, owner);
-        _squads.Add(sq);
         // Deploy on the FOB's rim facing the enemy spawns.
         var fob = Fob!;
         var toSpawn = _world.SpawnPoints.Length > 0 ? _world.SpawnPoints[0] - fob.Position : new Vector3(0, 0, -1);
         toSpawn.Y = 0f;
         var dir = toSpawn.LengthSquared() > 1e-4f ? toSpawn.Normalized() : Vector3.Forward;
         float rim = MathF.Max(fob.Stats.HalfExtents.X, fob.Stats.HalfExtents.Y) + 5f;
-        var anchor = SnapWalkable(fob.Position + dir * rim);
+        return Deploy(typeIndex, owner, SnapWalkable(fob.Position + dir * rim), MathF.Atan2(-dir.X, -dir.Z), t.HoldRadius, free: false);
+    }
+
+    /// <summary>
+    /// F5.3 Rescue Stranded Squad: a squad pinned at <paramref name="position"/>, owned by nobody (0), free of cost and
+    /// outside the cap. Null if there aren't enough member slots.
+    /// </summary>
+    public Squad? SpawnStranded(int typeIndex, Vector3 position, float holdRadius = 4f)
+    {
+        if (typeIndex < 0 || typeIndex >= Types.Count || FreeSlots() < Types[typeIndex].Members) return null;
+        return Deploy(typeIndex, 0, SnapWalkable(position), 0f, holdRadius, free: true);
+    }
+
+    /// <summary>Gives a squad to <paramref name="owner"/> (a rescued squad joining its rescuer).</summary>
+    public void SetOwner(int squadId, int owner)
+    {
+        if (Get(squadId) is not { } sq) return;
+        sq.Owner = owner;
+        Points?.SetSourceOwner(SourceIdOf(sq.Id), owner);
+    }
+
+    private Squad Deploy(int typeIndex, int owner, Vector3 anchor, float heading, float holdRadius, bool free)
+    {
+        ref readonly var t = ref Types[typeIndex];
+        var sq = new Squad(_nextSquadId++, typeIndex, owner) { Free = free };
+        _squads.Add(sq);
         sq.Anchor = anchor;
-        sq.Heading = MathF.Atan2(-dir.X, -dir.Z);
+        sq.Heading = heading;
         sq.Order = SquadOrderKind.HoldArea;
         sq.OrderPoint = anchor;
-        sq.OrderRadius = t.HoldRadius;
+        sq.OrderRadius = holdRadius;
         int slot = 0;
         for (int i = 0; i < Capacity && slot < t.Members; i++)
         {

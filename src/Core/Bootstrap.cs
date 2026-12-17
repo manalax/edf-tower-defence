@@ -236,7 +236,13 @@ public partial class Bootstrap : Node
         Services.Register(spawner);
         Clock.Register(spawner, WaveSpawner.TickOrder);
         Debug.AddProvider("Mission", "to spawn", () => spawner.Remaining);
-        var missionSim = new MissionSim(Events) { Enemies = enemies, Points = points, Fob = fob, Emplacements = emplacements, Watcher = mission, Spawner = spawner };
+        // Bonus objectives (F5.3): hives are lockable, hittable structures; rescue squads; data caches; No-Leak.
+        var objectives = new ObjectiveSim(enemies, world, Events) { Squads = squads, Points = points, Fob = fob, Mechs = mechs };
+        Services.Register(objectives);
+        Clock.Register(objectives, ObjectiveSim.TickOrder);
+        targets.Add(objectives);
+        playerProjectiles.System.Combat.Structures = objectives;
+        var missionSim = new MissionSim(Events) { Enemies = enemies, Points = points, Fob = fob, Emplacements = emplacements, Watcher = mission, Spawner = spawner, Objectives = objectives };
         missionSim.Attach();
         Services.Register(missionSim);
         Clock.Register(missionSim, MissionSim.TickOrder);
@@ -626,7 +632,9 @@ public partial class Bootstrap : Node
         }
         var stats = def.ToStats();
         // F5.2: every group's enemy and spawn point must exist on this map, or the mission is refused.
-        var problems = stats.CheckRefs(e => catalog.TryGet<Bulwark.Data.EnemyDef>(e, out _), Services.Get<SimWorld>().SpawnPointIds);
+        var world = Services.Get<SimWorld>();
+        var problems = stats.CheckRefs(e => catalog.TryGet<Bulwark.Data.EnemyDef>(e, out _), world.SpawnPointIds,
+            marker => world.ObjectiveMarkers.ContainsKey(marker), sq => catalog.TryGet<Bulwark.Data.DefBase>(sq, out _));
         if (problems.Count > 0)
         {
             GD.PushError($"Mission '{id}' refused: {string.Join(" ", problems)}");
@@ -676,6 +684,10 @@ public partial class Bootstrap : Node
         d["enemies"] = names;
         d["starting_points"] = Services.TryGet(out TeamPoints? p) ? p.Balance : 0;
         d["auto_deploy"] = m.BriefingAutoDeploySeconds;
+        var objs = new Godot.Collections.Array();
+        foreach (var o in m.Objectives)
+            objs.Add(new Godot.Collections.Array { (int)o.Kind, o.DisplayName, o.Description, o.RewardPoints, o.RewardCredits, o.SecretUnlockId != "" });
+        d["objectives"] = objs;
         return d;
     }
 
@@ -701,7 +713,46 @@ public partial class Bootstrap : Node
         foreach (var l in lines) rows.Add(new Godot.Collections.Array { l.Label, l.Credits });
         d["payout"] = rows;
         d["payout_total"] = MissionPayout.Total(lines);
+        // F5.3: each objective's outcome; secret unlocks earned (victory only, granted from M7).
+        var objs = new Godot.Collections.Array();
+        var unlocks = new Godot.Collections.Array();
+        if (Services.TryGet(out ObjectiveSim? os))
+            foreach (var o in os.Objectives)
+            {
+                bool done = o.Status == ObjectiveStatus.Complete;
+                objs.Add(new Godot.Collections.Array { o.Stats.DisplayName, (int)o.Status, done ? o.Stats.RewardPoints : 0, done && (bool)d["victory"] ? o.Stats.RewardCredits : 0 });
+                if (done && (bool)d["victory"] && o.Stats.SecretUnlockId != "") unlocks.Add(o.Stats.SecretUnlockId);
+            }
+        d["objectives"] = objs;
+        d["unlocks"] = unlocks;
         return d;
+    }
+
+    /// <summary>Objectives (F5.3): [kind, name, status, progress, position, hp fraction, reward points, reward credits, unlock?, rescuer].</summary>
+    public Godot.Collections.Array GetObjectives()
+    {
+        var rows = new Godot.Collections.Array();
+        if (!Services.TryGet(out ObjectiveSim? os)) return rows;
+        foreach (var o in os.Objectives)
+        {
+            float hp = o.Stats.Kind == ObjectiveKind.Hive && o.Stats.HiveHp > 0f ? o.Hp / o.Stats.HiveHp : 0f;
+            var pos = o.Position;
+            if (o.Stats.Kind == ObjectiveKind.Rescue && Services.TryGet(out SquadSim? sq) && sq.Get(o.SquadId) is { } s) pos = s.Anchor;
+            rows.Add(new Godot.Collections.Array
+            {
+                (int)o.Stats.Kind, o.Stats.DisplayName, (int)o.Status, o.Progress, pos, hp,
+                o.Stats.RewardPoints, o.Stats.RewardCredits, o.Stats.SecretUnlockId != "", o.Rescuer,
+            });
+        }
+        return rows;
+    }
+
+    /// <summary>Spawn point enabled flags (F5.3: a destroyed hive removes one).</summary>
+    public Godot.Collections.Array GetSpawnEnabled()
+    {
+        var rows = new Godot.Collections.Array();
+        if (Services.TryGet(out SimWorld? w)) foreach (bool e in w.SpawnPointEnabled) rows.Add(e);
+        return rows;
     }
 
     public int GetMissionState() => Services.TryGet(out MissionFailWatcher? m) ? (int)m.State : 0;

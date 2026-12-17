@@ -277,6 +277,18 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6, 0)
 material_override = SubResource("StandardMaterial3D_e1y4o")
 mesh = SubResource("CylinderMesh_hesbx")
 
+[node name="HiveWest" type="Marker3D" parent="." unique_id=1504059711 groups=["objective_markers"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -108, 1.23, -82)
+metadata/objective_id = "hive_west"
+
+[node name="RescueNE" type="Marker3D" parent="." unique_id=1504059712 groups=["objective_markers"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 105, 0, -125)
+metadata/objective_id = "rescue_ne"
+
+[node name="CacheEast" type="Marker3D" parent="." unique_id=1504059713 groups=["objective_markers"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 115, -0.5, -35)
+metadata/objective_id = "cache_east"
+
 [node name="BuildZone" type="Node3D" parent="." unique_id=60262738 groups=["build_zones"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.5735469, 70)
 metadata/size = Vector2(80, 36)

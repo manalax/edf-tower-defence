@@ -37,6 +37,39 @@ public sealed class SimWorld
 
     public const float DefaultSpawnRadius = 8f;
 
+    /// <summary>False once a spawn point is removed for the rest of the mission (F5.3 Forward Hive); parallel array.</summary>
+    public bool[] SpawnPointEnabled { get; private set; } = System.Array.Empty<bool>();
+
+    public int EnabledSpawnPointCount
+    {
+        get
+        {
+            int n = 0;
+            foreach (bool e in SpawnPointEnabled) if (e) n++;
+            return n;
+        }
+    }
+
+    /// <summary>Removes a spawn point until <see cref="EnableAllSpawnPoints"/> (mission reset). False if unknown.</summary>
+    public bool DisableSpawnPoint(string id)
+    {
+        int i = SpawnPointIndex(id);
+        if (i < 0) return false;
+        SpawnPointEnabled[i] = false;
+        return true;
+    }
+
+    public void EnableAllSpawnPoints() => System.Array.Fill(SpawnPointEnabled, true);
+
+    /// <summary>Objective markers from the level (F5.3): id → position.</summary>
+    public System.Collections.Generic.Dictionary<string, Vector3> ObjectiveMarkers { get; } = new();
+
+    public void SetObjectiveMarkers(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, Vector3>> markers)
+    {
+        ObjectiveMarkers.Clear();
+        foreach (var kv in markers) ObjectiveMarkers[kv.Key] = kv.Value;
+    }
+
     /// <summary>Index of the spawn point named <paramref name="id"/>, or −1.</summary>
     public int SpawnPointIndex(string id) => System.Array.IndexOf(SpawnPointIds, id);
 
@@ -76,6 +109,8 @@ public sealed class SimWorld
         int n = SpawnPoints.Length;
         SpawnPointIds = new string[n];
         SpawnRadii = new float[n];
+        SpawnPointEnabled = new bool[n];
+        System.Array.Fill(SpawnPointEnabled, true);
         for (int i = 0; i < n; i++)
         {
             SpawnPointIds[i] = spawnIds is not null && i < spawnIds.Length && !string.IsNullOrEmpty(spawnIds[i]) ? spawnIds[i] : $"spawn{i}";

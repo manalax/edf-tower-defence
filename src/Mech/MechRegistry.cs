@@ -56,6 +56,9 @@ public sealed class MechRegistry
     /// <summary>Same as <see cref="TryGet"/>; reads better at presentation call sites.</summary>
     public bool TryGetMech(int peerId, out IMechInputSink mech) => TryGet(peerId, out mech);
 
+    /// <summary>Peer → mech (struct enumerator; no allocation in foreach).</summary>
+    public IReadOnlyDictionary<int, IMechInputSink> ByPeer => _byPeer;
+
     /// <summary>All registered mechs (struct enumerator; no allocation in foreach).</summary>
     public Dictionary<int, IMechInputSink>.ValueCollection All => _byPeer.Values;
 }

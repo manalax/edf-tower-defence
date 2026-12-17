@@ -39,6 +39,9 @@ public partial class MapRuntime : Node
         CollectMarkers(parent, ref goal, spawns, spawnIds, spawnRadii);
         if (goal is null) GD.PushWarning($"MapRuntime '{GetPath()}': no node in group 'fob'; enemies will idle.");
         _world.SetObjectives(goal, GoalRadius, spawns.ToArray(), spawnIds.ToArray(), spawnRadii.ToArray());
+        var objectives = new Dictionary<string, Vector3>();
+        CollectObjectiveMarkers(parent, objectives);
+        _world.SetObjectiveMarkers(objectives);
         var zones = new List<Rect2>();
         CollectBuildZones(parent, zones);
         _world.SetBuildZones(zones.ToArray());
@@ -80,6 +83,14 @@ public partial class MapRuntime : Node
             }
         }
         foreach (var child in node.GetChildren()) RasterizeStatics(child, cost, erode);
+    }
+
+    /// <summary>Objective markers (F5.3): group <c>objective_markers</c>, id from meta <c>objective_id</c>.</summary>
+    private static void CollectObjectiveMarkers(Node node, Dictionary<string, Vector3> markers)
+    {
+        if (node is Node3D n3 && n3.IsInGroup("objective_markers"))
+            markers[n3.HasMeta("objective_id") ? n3.GetMeta("objective_id").AsString() : n3.Name.ToString().ToLowerInvariant()] = n3.GlobalPosition;
+        foreach (var child in node.GetChildren()) CollectObjectiveMarkers(child, markers);
     }
 
     /// <summary>Spawn points (F5.2): group <c>spawn_points</c>; name from meta <c>spawn_id</c> (else the lowercase

@@ -129,18 +129,36 @@ public sealed class WaveSpawner : ISimTickable
             if (_spawned[g] >= _total[g] || Elapsed < _start[g]) continue;
             float f = _duration[g] <= 0f ? 1f : Math.Clamp((Elapsed - _start[g]) / _duration[g], 0f, 1f);
             int due = Math.Min(_total[g], (int)MathF.Ceiling(_total[g] * f - 1e-4f));
-            if (_point[g] >= 0 && _point[g] < 64) ActivePoints |= 1UL << _point[g];
+            int own = _point[g];
+            if (own is >= 0 and < 64 && (own >= _world.SpawnPointEnabled.Length || _world.SpawnPointEnabled[own])) ActivePoints |= 1UL << own;
             while (_spawned[g] < due && budget > 0)
             {
                 if (_enemies.Count >= _enemies.Capacity) return; // at the cap: owed, retried next tick
-                int point = _point[g] >= 0 ? _point[g] : _roundRobin++ % _world.SpawnPoints.Length;
-                if (_point[g] < 0 && point < 64) ActivePoints |= 1UL << point;
+                int point = PointFor(g);
+                if (point < 0) return; // every spawn point removed: owed until the mission resets
+                if (point < 64) ActivePoints |= 1UL << point;
                 if (_enemies.Spawn(_type[g], Scatter(point)) == 0) return;
                 _spawned[g]++;
                 Remaining--;
                 budget--;
             }
         }
+    }
+
+    /// <summary>The group's spawn point, or round-robin over the enabled ones (also when its own point was removed
+    /// by a destroyed Forward Hive, F5.3). −1 when no point is enabled.</summary>
+    private int PointFor(int g)
+    {
+        var enabled = _world.SpawnPointEnabled;
+        int own = _point[g];
+        if (own >= 0 && (own >= enabled.Length || enabled[own])) return own;
+        int n = _world.SpawnPoints.Length;
+        for (int k = 0; k < n; k++)
+        {
+            int p = _roundRobin++ % n;
+            if (p >= enabled.Length || enabled[p]) return p;
+        }
+        return -1;
     }
 
     private Vector3 Scatter(int point)
