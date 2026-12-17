@@ -25,6 +25,21 @@ public sealed class WaveStats
     public string Label = "";
     public float MaxDuration = 240f;
     public bool Boss;
+    public SpawnGroupStats[] Groups = Array.Empty<SpawnGroupStats>();
+}
+
+/// <summary>One spawn group of a wave (F5.2): <see cref="Count"/> enemies of <see cref="EnemyId"/> from
+/// <see cref="SpawnPoint"/>, spread evenly from <see cref="StartTime"/> over <see cref="Duration"/> seconds.</summary>
+public sealed class SpawnGroupStats
+{
+    /// <summary>"" = the map's first spawn point; "*" = round-robin over all of them.</summary>
+    public const string AnyPoint = "*";
+
+    public string EnemyId = "";
+    public int Count = 1;
+    public string SpawnPoint = "";
+    public float StartTime;
+    public float Duration;
 }
 
 public sealed class MissionStats
@@ -43,6 +58,23 @@ public sealed class MissionStats
     public float CreditsPerKillPoint = 1f;
     public float FobBonusFraction = 0.5f;
     public float DefeatFraction = 0.5f;
+
+    /// <summary>
+    /// Cross-reference check (F5.2): every group's enemy id must exist and every named spawn point must be on the map.
+    /// </summary>
+    public List<string> CheckRefs(Func<string, bool> enemyExists, string[] spawnPointIds)
+    {
+        var p = new List<string>();
+        for (int w = 0; w < Waves.Length; w++)
+            foreach (var g in Waves[w].Groups)
+            {
+                if (!enemyExists(g.EnemyId)) p.Add($"Wave {w + 1}: unknown enemy '{g.EnemyId}'.");
+                if (g.SpawnPoint.Length > 0 && g.SpawnPoint != SpawnGroupStats.AnyPoint && Array.IndexOf(spawnPointIds, g.SpawnPoint) < 0)
+                    p.Add($"Wave {w + 1}: unknown spawn point '{g.SpawnPoint}'.");
+                if (spawnPointIds.Length == 0) p.Add($"Wave {w + 1}: the map has no spawn points.");
+            }
+        return p;
+    }
 }
 
 public readonly record struct MissionPhaseChanged(MissionPhase Phase, MissionPhase Previous, int Wave);
@@ -114,6 +146,9 @@ public sealed class MissionSim : ISimTickable
     public EmplacementSim? Emplacements { get; set; }
     public MissionFailWatcher? Watcher { get; set; }
 
+    /// <summary>Spawns each wave's groups (F5.2). Without one, waves rely on debug spawns.</summary>
+    public WaveSpawner? Spawner { get; set; }
+
     public MissionSim(EventBus? events)
     {
         _events = events;
@@ -131,8 +166,13 @@ public sealed class MissionSim : ISimTickable
     public float PhaseTimeLeft { get; private set; }
     public float WaveElapsed { get; private set; }
 
-    /// <summary>F5.2 hook: the wave's spawner has nothing left to spawn.</summary>
-    public bool SpawningDone { get; private set; }
+    /// <summary>The wave's spawner has nothing left to spawn (F5.2). <see cref="SetSpawningDone"/> overrides it (tests).</summary>
+    public bool SpawningDone => _spawningOverride ?? Spawner?.Done ?? true;
+
+    /// <summary>Enemies alive plus still to spawn this wave (HUD).</summary>
+    public int WaveRemaining => (Enemies?.Count ?? 0) + (Phase == MissionPhase.Wave ? Spawner?.Remaining ?? 0 : 0);
+
+    private bool? _spawningOverride;
 
     /// <summary>Sim seconds since deploy (frozen at the end).</summary>
     public double MissionSeconds { get; private set; }
@@ -178,7 +218,7 @@ public sealed class MissionSim : ISimTickable
         MissionSeconds = 0;
         Cause = "";
         FobHpFractionAtEnd = 1f;
-        SpawningDone = false;
+        _spawningOverride = null;
         if (Mission!.StartingPoints >= 0) Points?.Reset(Mission.StartingPoints);
         SetPhase(MissionPhase.Briefing);
     }
@@ -204,7 +244,8 @@ public sealed class MissionSim : ISimTickable
         if (Phase is MissionPhase.Prep or MissionPhase.Intermission) StartWave(CurrentWave + 1);
     }
 
-    public void SetSpawningDone(bool done) => SpawningDone = done;
+    /// <summary>Test/debug override of <see cref="SpawningDone"/> for the current wave.</summary>
+    public void SetSpawningDone(bool done) => _spawningOverride = done;
 
     /// <summary>Debug: ends Prep/intermission, or force-ends the current wave.</summary>
     public void SkipPhase()
@@ -248,8 +289,9 @@ public sealed class MissionSim : ISimTickable
         WaveElapsed = 0f;
         _clearTimer = 0f;
         PhaseTimeLeft = 0f;
-        SpawningDone = true; // F5.2's spawner clears this and sets it again when its groups are done
+        _spawningOverride = null;
         SetPhase(MissionPhase.Wave);
+        Spawner?.Begin(Mission!.Waves[index]);
         _events?.Publish(new WaveStarted(index, WaveCount));
     }
 
@@ -291,6 +333,7 @@ public sealed class MissionSim : ISimTickable
     {
         var prev = Phase;
         Phase = phase;
+        if (phase != MissionPhase.Wave) Spawner?.Stop(); // a forced end, victory, defeat or reset drops pending spawns
         UpdateGates();
         if (prev != phase) _events?.Publish(new MissionPhaseChanged(phase, prev, CurrentWave));
     }

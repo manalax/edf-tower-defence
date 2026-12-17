@@ -34,9 +34,11 @@ public partial class MapRuntime : Node
         // Objectives from the level's marker groups (F3/F5 move these into MissionDef).
         Vector3? goal = null;
         var spawns = new List<Vector3>();
-        CollectMarkers(parent, ref goal, spawns);
+        var spawnIds = new List<string>();
+        var spawnRadii = new List<float>();
+        CollectMarkers(parent, ref goal, spawns, spawnIds, spawnRadii);
         if (goal is null) GD.PushWarning($"MapRuntime '{GetPath()}': no node in group 'fob'; enemies will idle.");
-        _world.SetObjectives(goal, GoalRadius, spawns.ToArray());
+        _world.SetObjectives(goal, GoalRadius, spawns.ToArray(), spawnIds.ToArray(), spawnRadii.ToArray());
         var zones = new List<Rect2>();
         CollectBuildZones(parent, zones);
         _world.SetBuildZones(zones.ToArray());
@@ -80,14 +82,21 @@ public partial class MapRuntime : Node
         foreach (var child in node.GetChildren()) RasterizeStatics(child, cost, erode);
     }
 
-    private static void CollectMarkers(Node node, ref Vector3? goal, List<Vector3> spawns)
+    /// <summary>Spawn points (F5.2): group <c>spawn_points</c>; name from meta <c>spawn_id</c> (else the lowercase
+    /// node name), scatter radius from meta <c>spawn_radius</c> (else <see cref="SimWorld.DefaultSpawnRadius"/>).</summary>
+    private static void CollectMarkers(Node node, ref Vector3? goal, List<Vector3> spawns, List<string> ids, List<float> radii)
     {
         if (node is Node3D n3)
         {
             if (goal is null && n3.IsInGroup("fob")) goal = n3.GlobalPosition;
-            if (n3.IsInGroup("spawn_points")) spawns.Add(n3.GlobalPosition);
+            if (n3.IsInGroup("spawn_points"))
+            {
+                spawns.Add(n3.GlobalPosition);
+                ids.Add(n3.HasMeta("spawn_id") ? n3.GetMeta("spawn_id").AsString() : n3.Name.ToString().ToLowerInvariant());
+                radii.Add(n3.HasMeta("spawn_radius") ? (float)n3.GetMeta("spawn_radius").AsDouble() : SimWorld.DefaultSpawnRadius);
+            }
         }
-        foreach (var child in node.GetChildren()) CollectMarkers(child, ref goal, spawns);
+        foreach (var child in node.GetChildren()) CollectMarkers(child, ref goal, spawns, ids, radii);
     }
 
     /// <summary>Build zones (F3.3): nodes in group <c>build_zones</c>, centred on the node, size from <c>meta size</c> (XZ, m).</summary>

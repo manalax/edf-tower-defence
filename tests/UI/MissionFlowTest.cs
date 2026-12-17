@@ -65,16 +65,29 @@ public class MissionFlowTest
             AssertThat(emp.PrepPhase).IsFalse();
             AssertThat(State(scene)["strip"].AsString()).Contains("WAVE  1 / 3");
 
-            // Spawn via the debug command; the wave holds while they live and clears once they're gone.
+            // F5.2: wave 1 spawns its own Skitters at the north spawn point over 45 s; the wave can't clear yet.
             var b = scene.GetNode<Bootstrap>("/root/Bootstrap");
-            b.SendDebugSwarm(1, 10);
-            await SimSeconds(scene, 0.3);
-            AssertThat(Bootstrap.Services.Get<EnemySim>().Count).IsGreater(0);
-            await SimSeconds(scene, MissionSim.ClearGrace + 0.5);
-            AssertThat(sim.Phase).IsEqual(MissionPhase.Wave);
-            Bootstrap.Services.Get<EnemySim>().Clear();
-            await SimSeconds(scene, MissionSim.ClearGrace + 0.5);
+            var enemies = Bootstrap.Services.Get<EnemySim>();
+            var world = Bootstrap.Services.Get<Bulwark.Sim.World.SimWorld>();
+            var north = world.SpawnPoints[world.SpawnPointIndex("north")];
+            await SimSeconds(scene, 1.0);
+            AssertThat(enemies.Count).IsGreater(0);
+            var first = enemies.Position[enemies.ActiveSlot(0)];
+            AssertThat(new Vector2(first.X - north.X, first.Z - north.Z).Length()).IsLess(20f);
+            AssertThat(sim.SpawningDone).IsFalse();
+            AssertThat(sim.WaveRemaining).IsGreater(140);
+            AssertThat(b.GetSpawnActivity() & (1L << world.SpawnPointIndex("north"))).IsNotEqual(0L);
+            await CvBuildTest.ProcessFrames(scene, 2);
+            AssertThat(State(scene)["strip"].AsString()).Contains("LEFT");
+
+            // F2 skip force-ends the wave: pending spawns are dropped.
+            b.SendDebugMission(0);
+            await SimSeconds(scene, 0.2);
             AssertThat(sim.Phase).IsEqual(MissionPhase.Intermission);
+            AssertThat(Bootstrap.Services.Get<WaveSpawner>().Running).IsFalse();
+            enemies.Clear();
+            await SimSeconds(scene, 0.5);
+            AssertThat(enemies.Count).IsEqual(0);
             await CvBuildTest.ProcessFrames(scene, 2);
             AssertThat(State(scene)["strip"].AsString()).Contains("INTERMISSION");
 

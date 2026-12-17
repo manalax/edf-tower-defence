@@ -2,36 +2,96 @@
 
 [ext_resource type="Script" path="res://src/Data/MissionDef.cs" id="1_mission"]
 [ext_resource type="Script" path="res://src/Data/WaveDef.cs" id="2_wave"]
+[ext_resource type="Script" path="res://src/Data/SpawnGroupDef.cs" id="3_group"]
+
+[sub_resource type="Resource" id="Resource_g1a"]
+script = ExtResource("3_group")
+EnemyId = "enemy.skitter"
+Count = 150
+SpawnPoint = "north"
+StartTime = 0.0
+Duration = 45.0
+
+[sub_resource type="Resource" id="Resource_g2a"]
+script = ExtResource("3_group")
+EnemyId = "enemy.skitter"
+Count = 120
+SpawnPoint = "north"
+StartTime = 0.0
+Duration = 50.0
+
+[sub_resource type="Resource" id="Resource_g2b"]
+script = ExtResource("3_group")
+EnemyId = "enemy.skitter"
+Count = 80
+SpawnPoint = "west"
+StartTime = 10.0
+Duration = 40.0
+
+[sub_resource type="Resource" id="Resource_g2c"]
+script = ExtResource("3_group")
+EnemyId = "enemy.spitter"
+Count = 40
+SpawnPoint = "north"
+StartTime = 15.0
+Duration = 35.0
+
+[sub_resource type="Resource" id="Resource_g3a"]
+script = ExtResource("3_group")
+EnemyId = "enemy.skitter"
+Count = 400
+SpawnPoint = "*"
+StartTime = 0.0
+Duration = 60.0
+
+[sub_resource type="Resource" id="Resource_g3b"]
+script = ExtResource("3_group")
+EnemyId = "enemy.spitter"
+Count = 120
+SpawnPoint = "*"
+StartTime = 10.0
+Duration = 50.0
+
+[sub_resource type="Resource" id="Resource_g3c"]
+script = ExtResource("3_group")
+EnemyId = "enemy.skitter"
+Count = 80
+SpawnPoint = "east"
+StartTime = 55.0
+Duration = 5.0
 
 [sub_resource type="Resource" id="Resource_w1"]
 script = ExtResource("2_wave")
 Label = "First contact"
 MaxDuration = 240.0
 Boss = false
+Groups = Array[ExtResource("3_group")]([SubResource("Resource_g1a")])
 
 [sub_resource type="Resource" id="Resource_w2"]
 script = ExtResource("2_wave")
 Label = "Spitters"
 MaxDuration = 240.0
 Boss = false
+Groups = Array[ExtResource("3_group")]([SubResource("Resource_g2a"), SubResource("Resource_g2b"), SubResource("Resource_g2c")])
 
 [sub_resource type="Resource" id="Resource_w3"]
 script = ExtResource("2_wave")
 Label = "The tide"
 MaxDuration = 300.0
 Boss = false
+Groups = Array[ExtResource("3_group")]([SubResource("Resource_g3a"), SubResource("Resource_g3b"), SubResource("Resource_g3c")])
 
 [resource]
 script = ExtResource("1_mission")
 Id = "mission.greybox_test"
 DisplayName = "Greybox Test Defence"
-Description = "Hold the forward operating base on the test range. Build defences during prep, then survive three waves. Until the wave spawner lands (F5.2), spawn the enemies yourself with F6 / F9."
+Description = "Hold the forward operating base on the test range. Build defences during prep, then survive three waves from the north, west and east."
 Waves = Array[ExtResource("2_wave")]([SubResource("Resource_w1"), SubResource("Resource_w2"), SubResource("Resource_w3")])
 PrepSeconds = 60.0
 IntermissionSeconds = 20.0
 BriefingAutoDeploySeconds = 15.0
 StartingPoints = -1
-EnemyIds = PackedStringArray("enemy.skitter", "enemy.spitter")
+EnemyIds = PackedStringArray()
 BasePayout = 1000
 PerWavePayout = 300
 CreditsPerKillPoint = 1.0

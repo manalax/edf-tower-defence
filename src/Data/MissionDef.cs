@@ -45,17 +45,39 @@ public partial class MissionDef : DefBase
         {
             Id = Id, DisplayName = DisplayName, Description = Description, Waves = waves, PrepSeconds = PrepSeconds,
             IntermissionSeconds = IntermissionSeconds, BriefingAutoDeploySeconds = BriefingAutoDeploySeconds,
-            StartingPoints = StartingPoints, EnemyIds = EnemyIds ?? System.Array.Empty<string>(), BasePayout = BasePayout,
+            StartingPoints = StartingPoints, EnemyIds = EnemyIds is { Length: > 0 } ? EnemyIds : DeriveEnemyIds(waves), BasePayout = BasePayout,
             PerWavePayout = PerWavePayout, CreditsPerKillPoint = CreditsPerKillPoint, FobBonusFraction = FobBonusFraction,
             DefeatFraction = DefeatFraction,
         };
+    }
+
+    /// <summary>The enemy ids the waves spawn, in first-seen order (for the briefing when EnemyIds is empty).</summary>
+    private static string[] DeriveEnemyIds(WaveStats[] waves)
+    {
+        var ids = new List<string>();
+        foreach (var w in waves)
+            foreach (var g in w.Groups)
+                if (!ids.Contains(g.EnemyId)) ids.Add(g.EnemyId);
+        return ids.ToArray();
     }
 
     protected override void ValidateFields(List<string> p)
     {
         if (Waves.Count < 1) p.Add("Waves must have at least 1 entry.");
         for (int i = 0; i < Waves.Count; i++)
-            if (Waves[i] is null || Waves[i].MaxDuration <= 0f) p.Add($"Waves[{i}] needs a MaxDuration > 0.");
+        {
+            if (Waves[i] is null || Waves[i].MaxDuration <= 0f) { p.Add($"Waves[{i}] needs a MaxDuration > 0."); continue; }
+            for (int j = 0; j < Waves[i].Groups.Count; j++)
+            {
+                var g = Waves[i].Groups[j];
+                string at = $"Waves[{i}].Groups[{j}]";
+                if (g is null) { p.Add($"{at} is empty."); continue; }
+                if (string.IsNullOrEmpty(g.EnemyId) || !g.EnemyId.StartsWith("enemy.", System.StringComparison.Ordinal))
+                    p.Add($"{at}.EnemyId must be an 'enemy.' id.");
+                if (g.Count < 1) p.Add($"{at}.Count must be >= 1.");
+                if (g.StartTime < 0f || g.Duration < 0f) p.Add($"{at} StartTime/Duration must be >= 0.");
+            }
+        }
         NonNegative(p, nameof(PrepSeconds), PrepSeconds);
         NonNegative(p, nameof(IntermissionSeconds), IntermissionSeconds);
         NonNegative(p, nameof(BriefingAutoDeploySeconds), BriefingAutoDeploySeconds);

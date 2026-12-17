@@ -29,6 +29,17 @@ public sealed class SimWorld
     /// <summary>Map enemy spawn points (GDD §9.3).</summary>
     public Vector3[] SpawnPoints { get; private set; } = System.Array.Empty<Vector3>();
 
+    /// <summary>Names of <see cref="SpawnPoints"/> (F5.2; parallel array), used by mission spawn groups.</summary>
+    public string[] SpawnPointIds { get; private set; } = System.Array.Empty<string>();
+
+    /// <summary>Scatter radius of each spawn point, m (F5.2; parallel array).</summary>
+    public float[] SpawnRadii { get; private set; } = System.Array.Empty<float>();
+
+    public const float DefaultSpawnRadius = 8f;
+
+    /// <summary>Index of the spawn point named <paramref name="id"/>, or −1.</summary>
+    public int SpawnPointIndex(string id) => System.Array.IndexOf(SpawnPointIds, id);
+
     /// <summary>The published ground flow field for the Small size class (F2.3); null until the first solve
     /// of the current map finishes. Swapped by <c>FlowFieldService</c> on the main thread.</summary>
     public Bulwark.Sim.Flow.FlowFieldSnapshot? Flow { get; private set; }
@@ -57,11 +68,19 @@ public sealed class SimWorld
         Version++;
     }
 
-    public void SetObjectives(Vector3? goal, float goalRadius, Vector3[]? spawnPoints)
+    public void SetObjectives(Vector3? goal, float goalRadius, Vector3[]? spawnPoints, string[]? spawnIds = null, float[]? spawnRadii = null)
     {
         Goal = goal;
         GoalRadius = goalRadius;
         SpawnPoints = spawnPoints ?? System.Array.Empty<Vector3>();
+        int n = SpawnPoints.Length;
+        SpawnPointIds = new string[n];
+        SpawnRadii = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            SpawnPointIds[i] = spawnIds is not null && i < spawnIds.Length && !string.IsNullOrEmpty(spawnIds[i]) ? spawnIds[i] : $"spawn{i}";
+            SpawnRadii[i] = spawnRadii is not null && i < spawnRadii.Length && spawnRadii[i] > 0f ? spawnRadii[i] : DefaultSpawnRadius;
+        }
         Version++;
     }
 

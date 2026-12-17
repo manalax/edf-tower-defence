@@ -231,7 +231,12 @@ public partial class Bootstrap : Node
         Debug.AddProvider("Mission", "state", () => (int)mission.State);
 
         // Mission state machine (F5.1): phases, waves, debrief. Idle (None) unless a MissionRunner loads a mission.
-        var missionSim = new MissionSim(Events) { Enemies = enemies, Points = points, Fob = fob, Emplacements = emplacements, Watcher = mission };
+        // Wave spawner (F5.2): plays each wave's spawn groups; ticks just before the mission state machine.
+        var spawner = new WaveSpawner(enemies, world, enemyTypes);
+        Services.Register(spawner);
+        Clock.Register(spawner, WaveSpawner.TickOrder);
+        Debug.AddProvider("Mission", "to spawn", () => spawner.Remaining);
+        var missionSim = new MissionSim(Events) { Enemies = enemies, Points = points, Fob = fob, Emplacements = emplacements, Watcher = mission, Spawner = spawner };
         missionSim.Attach();
         Services.Register(missionSim);
         Clock.Register(missionSim, MissionSim.TickOrder);
@@ -288,6 +293,7 @@ public partial class Bootstrap : Node
         if (Services.TryGet(out TeamPoints? p)) p.Reset(p.Rules.StartingPoints);
         if (Services.TryGet(out SquadSim? sq)) sq.Reset();
         if (Services.TryGet(out Bulwark.Sim.Pings.PingSim? pg)) pg.Reset();
+        if (Services.TryGet(out WaveSpawner? ws)) ws.Stop();
         if (Services.TryGet(out MissionSim? ms))
         {
             ms.Reset();
@@ -612,8 +618,21 @@ public partial class Bootstrap : Node
     /// <summary>Loads a mission (MissionRunner): Briefing with the clock paused.</summary>
     public bool LoadMission(string id)
     {
-        if (!Services.TryGet(out MissionSim? sim) || !Services.Get<Bulwark.Data.DefCatalog>().TryGet<Bulwark.Data.MissionDef>(id, out var def)) return false;
-        sim.Load(def.ToStats());
+        var catalog = Services.Get<Bulwark.Data.DefCatalog>();
+        if (!Services.TryGet(out MissionSim? sim) || !catalog.TryGet<Bulwark.Data.MissionDef>(id, out var def))
+        {
+            GD.PushError($"Mission '{id}' not found.");
+            return false;
+        }
+        var stats = def.ToStats();
+        // F5.2: every group's enemy and spawn point must exist on this map, or the mission is refused.
+        var problems = stats.CheckRefs(e => catalog.TryGet<Bulwark.Data.EnemyDef>(e, out _), Services.Get<SimWorld>().SpawnPointIds);
+        if (problems.Count > 0)
+        {
+            GD.PushError($"Mission '{id}' refused: {string.Join(" ", problems)}");
+            return false;
+        }
+        sim.Load(stats);
         Clock.Paused = true;
         return true;
     }
@@ -634,9 +653,14 @@ public partial class Bootstrap : Node
 
     public float GetPhaseTimeLeft() => Services.TryGet(out MissionSim? sim) ? sim.PhaseTimeLeft : 0f;
 
-    /// <summary>[current wave (1-based, 0 before the first), total waves, cleared].</summary>
+    /// <summary>[current wave (1-based, 0 before the first), total waves, cleared, remaining (alive + to spawn)].</summary>
     public Godot.Collections.Array GetWaveInfo() =>
-        Services.TryGet(out MissionSim? sim) ? new Godot.Collections.Array { sim.CurrentWave + 1, sim.WaveCount, sim.WavesCleared } : new Godot.Collections.Array { 0, 0, 0 };
+        Services.TryGet(out MissionSim? sim)
+            ? new Godot.Collections.Array { sim.CurrentWave + 1, sim.WaveCount, sim.WavesCleared, sim.WaveRemaining }
+            : new Godot.Collections.Array { 0, 0, 0, 0 };
+
+    /// <summary>Bitmask of spawn points with a group spawning from them right now (F5.2, Command View pulse).</summary>
+    public long GetSpawnActivity() => Services.TryGet(out WaveSpawner? s) ? (long)s.ActivePoints : 0L;
 
     /// <summary>Briefing data: name, description, waves, enemies (display names), starting points, auto-deploy seconds.</summary>
     public Godot.Collections.Dictionary GetMissionInfo()

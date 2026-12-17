@@ -101,7 +101,7 @@ public class GreyboxMapTest
         var spawns = tree.GetNodesInGroup("spawn_points");
         var zones = tree.GetNodesInGroup("build_zones");
         AssertThat(fob).IsNotNull();
-        AssertThat(spawns.Count).IsEqual(1);
+        AssertThat(spawns.Count).IsEqual(3); // F5.2: north, west, east
         AssertThat(zones.Count).IsEqual(1);
         AssertThat(tree.GetNodesInGroup("static_obstacles").Count).IsGreaterEqual(5);
 
@@ -109,6 +109,15 @@ public class GreyboxMapTest
         AssertThat(PlayHalf - fob.GlobalPosition.Z).IsBetween(30f, 50f);
         var spawn = (Node3D)spawns[0];
         AssertThat(spawn.GlobalPosition.Z).IsLess(-PlayHalf + 20f);
+        // Every spawn point is near a map edge (GDD §9.3), on the far side of the build zone, and on the terrain.
+        foreach (var n in spawns)
+        {
+            var sp = ((Node3D)n).GlobalPosition;
+            float edge = MathF.Min(PlayHalf - MathF.Abs(sp.X), PlayHalf - MathF.Abs(sp.Z));
+            AssertThat(edge).IsLess(30f);
+            AssertThat(sp.Z).IsLess(0f);
+            AssertThat(MathF.Abs(sp.Y - hf.Sample(sp.X, sp.Z))).IsLess(Tolerance);
+        }
 
         // Markers sit on the terrain, and the build zone is flat and between the spawn and the FOB.
         AssertThat(MathF.Abs(fob.GlobalPosition.Y - hf.Sample(fob.GlobalPosition.X, fob.GlobalPosition.Z))).IsLess(Tolerance);
@@ -120,6 +129,26 @@ public class GreyboxMapTest
         for (float dx = -size.X / 2; dx <= size.X / 2; dx += 4f)
             for (float dz = -size.Y / 2; dz <= size.Y / 2; dz += 4f)
                 AssertThat(hf.SlopeDegrees(zone.GlobalPosition.X + dx, zone.GlobalPosition.Z + dz)).IsLess(2f);
+    }
+
+    /// <summary>F5.2: three named spawn points (north, west, east), each on free ground with a route to the FOB.</summary>
+    [TestCase]
+    public async Task SpawnPointsAreNamedAndReachable()
+    {
+        var runner = ISceneRunner.Load(ScenePath, autoFree: true);
+        var world = Bulwark.Core.Bootstrap.Services.Get<SimWorld>();
+        for (int i = 0; i < 600 && world.Flow is null; i++) await runner.SimulateFrames(1);
+        AssertThat(world.Flow).IsNotNull();
+        AssertThat(world.SpawnPointIds).ContainsExactlyInAnyOrder("north", "west", "east");
+        var hf = LoadHeightField();
+        for (int i = 0; i < world.SpawnPoints.Length; i++)
+        {
+            var p = world.SpawnPoints[i];
+            GD.Print($"[F5.2] spawn '{world.SpawnPointIds[i]}' at ({p.X:F0}, {p.Z:F0}) terrain {hf.Sample(p.X, p.Z):F2} m, radius {world.SpawnRadii[i]}");
+            AssertThat(world.Flow!.IsSolidAt(p.X, p.Z)).IsFalse();
+            float d = world.Flow.Distance[world.Flow.Grid.IndexOf(p.X, p.Z)];
+            AssertThat(float.IsFinite(d) && d < 1e6f).IsTrue();
+        }
     }
 
     private static HeightField LoadHeightField() => GD.Load<HeightFieldData>(HeightFieldPath).ToHeightField();

@@ -43,6 +43,7 @@ public partial class CombatBench : Node, ISimTickable
         {
             if (arg.StartsWith("--target=") && int.TryParse(arg["--target=".Length..], out int t)) Target = t;
             if (arg == "--squads") _withSquads = true;
+            if (arg == "--wave") _withWave = true;
         }
         _enemies = Bootstrap.Services.Get<EnemySim>();
         _corpses = Bootstrap.Services.Get<CorpseSim>();
@@ -56,6 +57,9 @@ public partial class CombatBench : Node, ISimTickable
     public override void _ExitTree() => Bootstrap.Services.Get<GameClock>().Unregister(this);
 
     private bool _withSquads;
+    private bool _withWave;
+    private bool _waveBegun;
+    private double _spawnerMsSum;
     private int _squadsBought;
     private double _squadMsSum;
 
@@ -79,6 +83,15 @@ public partial class CombatBench : Node, ISimTickable
                 squads.Order(sq.Id, Bulwark.Sim.Squads.SquadOrderKind.HoldArea, new Vector3(-60 + 24 * _squadsBought, 0, 20), 15f, 0);
                 _squadsBought++;
             }
+        }
+        if (_withWave && !_waveBegun)
+        {
+            // F5.2: a 600-Skitter wave from every spawn point over 10 s, on top of the kept population.
+            _waveBegun = true;
+            Bootstrap.Services.Get<Bulwark.Sim.Mission.WaveSpawner>().Begin(new Bulwark.Sim.Mission.WaveStats
+            {
+                Groups = new[] { new Bulwark.Sim.Mission.SpawnGroupStats { EnemyId = "enemy.skitter", Count = 600, SpawnPoint = "*", Duration = 10f } },
+            });
         }
         _ticks++;
         // Keep the population: replace kills and arrivals at a map edge.
@@ -130,6 +143,7 @@ public partial class CombatBench : Node, ISimTickable
             _corpseMs[_n] = _corpses.LastTickMs;
             _projMs[_n] = _projectiles.System.LastTickMs;
             if (_withSquads && Bootstrap.Services.TryGet(out Bulwark.Sim.Squads.SquadSim? sqs)) _squadMsSum += sqs.LastTickMs;
+            if (_withWave) _spawnerMsSum += Bootstrap.Services.Get<Bulwark.Sim.Mission.WaveSpawner>().LastTickMs;
             _liveSum += _projectiles.Pool.Count;
             _n++;
         }
@@ -153,6 +167,11 @@ public partial class CombatBench : Node, ISimTickable
         GD.Print($"BENCH   corpse ms/tick median={c.Med:0.000} p95={c.P95:0.000} max={c.Max:0.000} (budget 1)");
         if (_withSquads && Bootstrap.Services.TryGet(out Bulwark.Sim.Squads.SquadSim? sq2))
             GD.Print($"BENCH   squads: bought={_squadsBought} left={sq2.Squads.Count} alive members={sq2.MembersAlive} squad sim ms/tick avg={_squadMsSum / _n:0.000}");
+        if (_withWave)
+        {
+            var ws = Bootstrap.Services.Get<Bulwark.Sim.Mission.WaveSpawner>();
+            GD.Print($"BENCH   wave: spawned={ws.GroupCount switch { 0 => 0, _ => ws.GroupSpawned(0) }}/600 remaining={ws.Remaining} spawner ms/tick avg={_spawnerMsSum / _n:0.0000}");
+        }
         GD.Print($"BENCH   -> {(pass ? "PASS" : "FAIL")} build={(optimized ? "optimized" : "DEBUG")}");
         GetTree().Quit(pass ? 0 : 1);
     }

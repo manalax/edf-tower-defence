@@ -252,8 +252,27 @@ shape = SubResource("BoxShape3D_hqlk2")
 
 [node name="SpawnPoint" type="Marker3D" parent="." unique_id=1504059624 groups=["spawn_points"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.47828475, -138)
+metadata/spawn_id = "north"
 
 [node name="Marker" type="MeshInstance3D" parent="SpawnPoint" unique_id=736273673]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6, 0)
+material_override = SubResource("StandardMaterial3D_e1y4o")
+mesh = SubResource("CylinderMesh_hesbx")
+
+[node name="SpawnWest" type="Marker3D" parent="." unique_id=1504059701 groups=["spawn_points"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -125, 3.69, -105)
+metadata/spawn_id = "west"
+
+[node name="Marker" type="MeshInstance3D" parent="SpawnWest" unique_id=736273701]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6, 0)
+material_override = SubResource("StandardMaterial3D_e1y4o")
+mesh = SubResource("CylinderMesh_hesbx")
+
+[node name="SpawnEast" type="Marker3D" parent="." unique_id=1504059702 groups=["spawn_points"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 125, -2.2, -105)
+metadata/spawn_id = "east"
+
+[node name="Marker" type="MeshInstance3D" parent="SpawnEast" unique_id=736273702]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6, 0)
 material_override = SubResource("StandardMaterial3D_e1y4o")
 mesh = SubResource("CylinderMesh_hesbx")

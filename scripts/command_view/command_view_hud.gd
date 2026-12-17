@@ -41,16 +41,24 @@ func _draw_panel() -> void:
 	if cam == null:
 		return
 	var vp := _panel.get_viewport_rect().size
-	var markers := {"players": 0, "fob": false, "spawns": 0}
+	var markers := {"players": 0, "fob": false, "spawns": 0, "spawns_active": 0}
 
-	# Spawn points: red diamonds.
+	# Spawn points: red diamonds; a pulsing ring while a wave group is spawning from it (F5.2).
+	var active: int = _bootstrap.GetSpawnActivity()
+	var spawn_pulse: float = fmod(Time.get_ticks_msec() / 1000.0, 1.0)
+	var spawn_index := 0
 	for p in _bootstrap.GetSpawnPoints():
 		var s = _marker_pos(cam, p + Vector3(0, 2, 0))
+		var is_active: bool = ((active >> spawn_index) & 1) == 1
+		spawn_index += 1
 		if s == null:
 			continue
 		var pts := PackedVector2Array([s + Vector2(0, -10), s + Vector2(10, 0), s + Vector2(0, 10), s + Vector2(-10, 0)])
 		_panel.draw_colored_polygon(pts, Color(HudStyle.RED, 0.85))
 		HudStyle.draw_text(_panel, s + Vector2(-40, -14), "SPAWN", HudStyle.FONT_SMALL, HudStyle.RED, HORIZONTAL_ALIGNMENT_CENTER, 80)
+		if is_active:
+			_panel.draw_arc(s, 12.0 + spawn_pulse * 22.0, 0.0, TAU, 32, Color(HudStyle.RED, 1.0 - spawn_pulse), 2.0)
+			markers.spawns_active += 1
 		markers.spawns += 1
 
 	# FOB + turret.

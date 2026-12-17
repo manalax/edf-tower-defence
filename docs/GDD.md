@@ -312,6 +312,7 @@ Every enemy has:
 ### 9.3 Spawning
 - Waves spawn at map-defined **spawn points** (hive mounds, drop-ship landing zones) at the map edges.
 - Boss and elite spawns are telegraphed (audio cue plus map marker).
+- As built (F5.2): each wave lists **spawn groups** on a timeline (enemy, count, spawn point by name or "*" for round-robin, start time, duration). A group's enemies are spread evenly over its duration and placed within the spawn point's scatter radius (8 m default). At the enemy cap spawns wait rather than being lost. A wave can only clear once every group has finished. Telegraphs come with the first elite/boss.
 
 ---
 
@@ -336,7 +337,7 @@ Optional objectives placed away from the FOB, which tempt players to leave the d
 Each mission has 1–3 bonus objectives. Completing specific ones (on success) grants **secret unlocks**: parts, weapons or emplacement types not sold in the shop.
 
 ### 10.3 Player-count & difficulty scaling
-- Enemy count and HP scale with the number of players (e.g. ×1.0 / ×1.5 / ×1.9 / ×2.2 *(tune)*).
+- Enemy count and HP scale with the number of players (e.g. ×1.0 / ×1.5 / ×1.9 / ×2.2 *(tune)*). As built (F5.2): only a count multiplier hook on the spawner, fixed at ×1; the tables come with M6 (owner, 2026-12-17).
 - Difficulty levels: Normal, Hard, Inferno *(tune)*. They scale enemy HP, damage, projectile speed and payout. Some secret unlocks need Hard or above.
 
 ---
@@ -494,6 +495,7 @@ Agreed with the owner during the design interview (2026-12-10):
 - Pings (F4.7): fixed set of 5 types; tap/hold-wheel on G (D-pad down), middle-click in Command View; 8 s life, 3 per player, 0.5 s rate limit; enemy pings follow and fade on death; world markers + edge arrows + feed now, minimap later. F4.6 skipped for now. Agreed 2026-12-16.
 
 - Mission flow (F5.1): no auto-revive between waves; world paused in the briefing; timers + host ready-up; 75% refund in prep only; payout as in §10.1 "as built"; waves end on "spawning done + no enemies" (the spawner is F5.2); F2 / Shift+F2 debug skip / win. Agreed 2026-12-17.
+- Spawner (F5.2): spawn groups on a timeline; three named spawn points on the greybox (north, west, east); player-count scaling is a ×1 count hook until M6; boss/elite telegraphs deferred until the first elite; steady trickle with scatter and queueing at the cap; debug spawns still hold a wave open; the strip shows "N LEFT" and Command View pulses active spawn points; test mission 150 → 300 → 600. Agreed 2026-12-17.
 
 ## 18. Open Questions
 Add questions here instead of deciding them silently. Remove them once the owner answers (and add the answer to §17).

@@ -130,7 +130,7 @@ func _draw_strip(vp: Vector2, p: int) -> void:
 		INTERMISSION:
 			text = "INTERMISSION  %s   ·   NEXT WAVE %d / %d   ·   ENTER  READY" % [_clock(left), int(info[0]) + 1, int(info[1])]
 		WAVE:
-			text = "WAVE  %d / %d" % [int(info[0]), int(info[1])]
+			text = "WAVE  %d / %d   ·   %d LEFT" % [int(info[0]), int(info[1]), int(info[3])]
 			col = HudStyle.AMBER
 	var box := Rect2(vp.x * 0.5 - 330, 142, 660, 34)  # under the FOB bar
 	_panel.draw_rect(box, HudStyle.BACKING)
