@@ -1,5 +1,5 @@
 ## Mission flow UI (F5.1, GDD §10.1): the Briefing panel (world paused; Enter / A or the auto-deploy timer
-## deploys), the phase strip under the top HUD (PREP / WAVE / INTERMISSION with countdowns and the Ready hint),
+## deploys), the Ready / restart input (the PREP / WAVE / INTERMISSION line moved into the HUD top-centre, F5.5),
 ## wave start/clear banners, and the Debrief panel for Victory and Defeat (Enter / A restarts). Hidden when no
 ## mission is loaded (the free sandbox). Presentation only: deploy/restart are Bootstrap's host-local mission
 ## controls and Ready is a host-validated command.
@@ -98,7 +98,7 @@ static func _clock(secs: float) -> String:
 
 
 func _draw_panel() -> void:
-	state = {"phase": NONE, "briefing": false, "debrief": false, "strip": "", "banner": ""}
+	state = {"phase": NONE, "briefing": false, "debrief": false, "banner": ""}
 	if _bootstrap == null:
 		return
 	var p := phase()
@@ -112,31 +112,11 @@ func _draw_panel() -> void:
 		VICTORY, DEFEAT:
 			_draw_debrief(vp, p == VICTORY)
 		_:
-			_draw_strip(vp, p)
+			pass  # the wave / countdown line lives in the HUD's top-centre block (F5.5)
 	if _banner_t > 0.0 and p in [WAVE, INTERMISSION]:
 		var a := clampf(_banner_t / 0.4, 0.0, 1.0)
 		HudStyle.draw_text(_panel, Vector2(0, vp.y * 0.26), _banner, HudStyle.FONT_BIG, Color(HudStyle.AMBER, a), HORIZONTAL_ALIGNMENT_CENTER, vp.x)
 		state.banner = _banner
-
-
-func _draw_strip(vp: Vector2, p: int) -> void:
-	var info: Array = _bootstrap.GetWaveInfo()
-	var left: float = _bootstrap.GetPhaseTimeLeft()
-	var text := ""
-	var col := HudStyle.CYAN
-	match p:
-		PREP:
-			text = "PREP  %s   ·   ENTER  READY" % _clock(left)
-		INTERMISSION:
-			text = "INTERMISSION  %s   ·   NEXT WAVE %d / %d   ·   ENTER  READY" % [_clock(left), int(info[0]) + 1, int(info[1])]
-		WAVE:
-			text = "WAVE  %d / %d   ·   %d LEFT" % [int(info[0]), int(info[1]), int(info[3])]
-			col = HudStyle.AMBER
-	var box := Rect2(vp.x * 0.5 - 330, 142, 660, 34)  # under the FOB bar
-	_panel.draw_rect(box, HudStyle.BACKING)
-	HudStyle.draw_corners(_panel, box, 10.0, col, HudStyle.LINE_THIN)
-	HudStyle.draw_text(_panel, Vector2(box.position.x, box.position.y + 24), text, HudStyle.FONT_SMALL, col, HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
-	state.strip = text
 
 
 func _draw_briefing(vp: Vector2) -> void:

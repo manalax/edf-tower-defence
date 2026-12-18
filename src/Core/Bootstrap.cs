@@ -747,6 +747,112 @@ public partial class Bootstrap : Node
         return rows;
     }
 
+    // ---- HUD v2 (F5.5) ----
+
+    private readonly Bulwark.Presentation.RadarSnapshot _radar = new();
+    private ulong _radarFrame;
+    private Godot.Collections.Dictionary? _radarCache;
+    private readonly Godot.Collections.Dictionary _radarDict = new();
+    private Vector2[] _routeBuf = Array.Empty<Vector2>();
+    private ulong _routeMsec;
+    private Vector3 _routeCentre;
+
+    /// <summary>Wall time of the last radar binning, ms (bench/tests).</summary>
+    public double LastRadarMs { get; private set; }
+
+    /// <summary>Wall time of the last radar route-arrow rebuild, ms (bench).</summary>
+    public double LastRouteBuildMs { get; private set; }
+
+    /// <summary>
+    /// Radar contacts around <paramref name="centre"/> rotated by the viewer's yaw (radar space: x right, y down,
+    /// metres): dots + kinds (0 melee, 1 ranged, 2 hive guard), blobs (x, y, count) where crowded, route arrow
+    /// segments (pairs, cached 0.5 s), and how many enemies are in range. Rebinned at most once per frame.
+    /// </summary>
+    public Godot.Collections.Dictionary GetRadar(Vector3 centre, float yaw, float range)
+    {
+        ulong frame = Engine.GetProcessFrames();
+        if (_radarCache is not null && frame == _radarFrame) return _radarCache;
+        _radarFrame = frame;
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (Services.TryGet(out EnemySim? enemies)) _radar.Update(enemies, centre, yaw, range);
+        // Spans straight into packed arrays: no managed garbage per frame.
+        _radarDict["dots"] = Variant.CreateFrom(new Span<Vector2>(_radar.Dots, 0, _radar.DotCount));
+        _radarDict["dot_kinds"] = Variant.CreateFrom(new Span<byte>(_radar.DotKinds, 0, _radar.DotCount));
+        _radarDict["blobs"] = Variant.CreateFrom(new Span<Vector3>(_radar.Blobs, 0, _radar.BlobCount));
+        _radarDict["in_range"] = _radar.InRange;
+        int routeCount = RadarRoutes(centre, yaw, range);
+        _radarDict["routes"] = Variant.CreateFrom(new Span<Vector2>(_routeRadar, 0, routeCount));
+        LastRadarMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        _radarCache = _radarDict;
+        return _radarDict;
+    }
+
+    /// <summary>Flow-field route arrows (start, end pairs in radar space) on a 16 m lattice; recomputed every 0.5 s
+    /// or after moving 8 m, rotated every call.</summary>
+    private Vector2[] _routeRadar = Array.Empty<Vector2>();
+
+    private int RadarRoutes(Vector3 centre, float yaw, float range)
+    {
+        const float Step = 16f, Len = 6f;
+        if (!Services.TryGet(out SimWorld? w) || w.Flow is not { } flow) return 0;
+        ulong now = Time.GetTicksMsec();
+        // World-space arrows are cached; rotation into radar space is cheap.
+        if (now - _routeMsec > 500 || centre.DistanceTo(_routeCentre) > 8f || _routeBuf.Length == 0)
+        {
+            long rt0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            _routeMsec = now;
+            _routeCentre = centre;
+            var world = new System.Collections.Generic.List<Vector2>(256);
+            float x0 = MathF.Floor((centre.X - range) / Step) * Step, z0 = MathF.Floor((centre.Z - range) / Step) * Step;
+            for (float z = z0; z <= centre.Z + range; z += Step)
+                for (float x = x0; x <= centre.X + range; x += Step)
+                {
+                    float dx = x - centre.X, dz = z - centre.Z;
+                    if (dx * dx + dz * dz > range * range) continue;
+                    if (flow.IsSolidAt(x, z) || !flow.SampleDirection(x, z, out float ux, out float uz)) continue;
+                    world.Add(new Vector2(x, z));
+                    world.Add(new Vector2(x + ux * Len, z + uz * Len));
+                }
+            _routeBuf = world.ToArray();
+            LastRouteBuildMs = System.Diagnostics.Stopwatch.GetElapsedTime(rt0).TotalMilliseconds;
+        }
+        if (_routeRadar.Length < _routeBuf.Length) _routeRadar = new Vector2[_routeBuf.Length];
+        for (int i = 0; i < _routeBuf.Length; i++)
+            _routeRadar[i] = Bulwark.Presentation.RadarSnapshot.ToRadar(centre, yaw, new Vector3(_routeBuf[i].X, 0f, _routeBuf[i].Y));
+        return _routeBuf.Length;
+    }
+
+    /// <summary>Emplacements for the radar: [centre, kind (0 turret, 1 barricade), deployed].</summary>
+    public Godot.Collections.Array GetEmplacementMarkers()
+    {
+        var rows = new Godot.Collections.Array();
+        if (!Services.TryGet(out EmplacementSim? sim)) return rows;
+        foreach (var e in sim.All)
+            if (e.Alive) rows.Add(new Godot.Collections.Array { e.Centre, e.Stats.Kind == EmplacementKind.Turret ? 0 : 1, e.Deployed });
+        return rows;
+    }
+
+    /// <summary>Other players' mechs (ally markers): [peer, position, AP, max AP, downed, name].</summary>
+    public Godot.Collections.Array GetAllyMechs()
+    {
+        var rows = new Godot.Collections.Array();
+        if (!Services.TryGet(out MechRegistry? reg)) return rows;
+        int local = GetLocalPeer();
+        foreach (var kv in reg.ByPeer)
+        {
+            if (kv.Key == local) continue;
+            float ap = 0f, maxAp = 1f;
+            if (kv.Value is MechController mc && GodotObject.IsInstanceValid(mc)) { ap = mc.GetAP(); maxAp = mc.GetMaxAP(); }
+            else if (kv.Value is IAllyStatus st) { ap = st.AllyAP; maxAp = st.AllyMaxAP; }
+            bool downed = kv.Value is IDownable { IsDowned: true };
+            rows.Add(new Godot.Collections.Array { kv.Key, kv.Value.WorldPosition, ap, maxAp, downed, $"P{kv.Key}" });
+        }
+        return rows;
+    }
+
+    /// <summary>Sim seconds since the mission deployed (0 without a mission).</summary>
+    public double GetMissionSeconds() => Services.TryGet(out MissionSim? sim) ? sim.MissionSeconds : 0;
+
     /// <summary>Spawn point enabled flags (F5.3: a destroyed hive removes one).</summary>
     public Godot.Collections.Array GetSpawnEnabled()
     {

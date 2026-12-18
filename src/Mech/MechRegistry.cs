@@ -24,6 +24,13 @@ public interface IDownable
     bool IsDowned { get; }
 }
 
+/// <summary>AP for ally markers (F5.5) from mechs that aren't a <c>MechController</c> (remote proxies, tests).</summary>
+public interface IAllyStatus
+{
+    float AllyAP { get; }
+    float AllyMaxAP { get; }
+}
+
 /// <summary>A mech whose weapons the host steps once per sim tick.</summary>
 public interface IWeaponHost
 {

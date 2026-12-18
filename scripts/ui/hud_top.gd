@@ -1,9 +1,15 @@
 ## Top-centre HUD (F2.5, GDD §14): kill counter, team points (F3.2, flashing on change) and the FOB HP bar with
-## the turret's status (F3.1). The wave counter and timer join in F5.5. Presentation only: reads Bootstrap.
+## the turret's status (F3.1), and (F5.5) the mission line under it: WAVE n/N · LEFT · mission time during waves,
+## the PREP / INTERMISSION countdown with the Ready hint otherwise; empty without a mission. Presentation only.
 extends Control
 
 const PANEL := Vector2(220, 52)
 const FOB_PANEL := Vector2(320, 40)
+const LINE_W := 480.0
+const LINE_H := 30.0
+const PREP := 2
+const WAVE := 3
+const INTERMISSION := 4
 
 var mech: Object
 var state := {}
@@ -49,6 +55,8 @@ func _draw() -> void:
 	HudStyle.draw_text(self, pr.position + Vector2(0, 38), points_text, HudStyle.FONT_BIG - 12, p_col, HORIZONTAL_ALIGNMENT_RIGHT, half_w - 12)
 	state["points_text"] = points_text
 
+	_draw_mission_line(PANEL.y + 8.0 + FOB_PANEL.y + 8.0)
+
 	# FOB HP (amber below 50%, red below 25%) + turret status tick.
 	var fob_max: float = _bootstrap.GetFobMaxHp()
 	if fob_max <= 0.0:
@@ -74,3 +82,33 @@ func _draw() -> void:
 		draw_line(tc + Vector2(-6, 6), tc + Vector2(6, -6), HudStyle.RED, HudStyle.LINE)
 	state["fob_fraction"] = frac
 	state["fob_turret_alive"] = turret_alive
+
+
+static func _clock(secs: float) -> String:
+	var t := maxi(0, ceili(secs))
+	return "%d:%02d" % [t / 60, t % 60]
+
+
+func _draw_mission_line(y: float) -> void:
+	state["mission_line"] = ""
+	var phase: int = _bootstrap.GetMissionPhase()
+	if phase not in [PREP, WAVE, INTERMISSION]:
+		return
+	var info: Array = _bootstrap.GetWaveInfo()
+	var left: float = _bootstrap.GetPhaseTimeLeft()
+	var text := ""
+	var col := HudStyle.CYAN
+	match phase:
+		PREP:
+			text = "PREP  %s   ·   ENTER  READY" % _clock(left)
+		INTERMISSION:
+			text = "INTERMISSION  %s   ·   NEXT  %d / %d   ·   ENTER  READY" % [_clock(left), int(info[0]) + 1, int(info[1])]
+		WAVE:
+			var secs: float = _bootstrap.GetMissionSeconds()
+			text = "WAVE  %d / %d   ·   %d LEFT   ·   %s" % [int(info[0]), int(info[1]), int(info[3]), _clock(secs)]
+			col = HudStyle.AMBER
+	var box := Rect2(Vector2((FOB_PANEL.x - LINE_W) * 0.5, y), Vector2(LINE_W, LINE_H))
+	draw_rect(box, HudStyle.BACKING)
+	HudStyle.draw_corners(self, box, 8.0, col, HudStyle.LINE_THIN)
+	HudStyle.draw_text(self, Vector2(box.position.x, box.position.y + 21), text, HudStyle.FONT_SMALL, col, HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
+	state["mission_line"] = text

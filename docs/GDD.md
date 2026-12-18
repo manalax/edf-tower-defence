@@ -403,7 +403,11 @@ Granted by completing particular bonus objectives (§10.2). Secret items are sho
 - **Top-right:** minimap with radar range. Shows enemies, allies, pings, FOB.
 - **Top-centre:** wave counter, timer, team points (`PTS`, flashing amber on change; your own kills float a "+N" over the body, merged when many die together), FOB HP (bar under the kill counter, amber below 50%, red below 25%, with a turret status icon). While the FOB takes damage: a flashing `FOB UNDER ATTACK` warning and an amber arc pointing toward it.
 - Ally markers: player names with AP bars. Downed allies get a revive marker.
-- Damage direction indicators (red arcs around the crosshair toward recent attackers, 1 s fade) and a red screen-edge vignette scaled by recent damage. An incoming-projectile warning when a large projectile is about to hit.
+- Damage direction indicators (red arcs around the crosshair toward recent attackers, 1 s fade) and a red screen-edge vignette scaled by recent damage. An incoming-projectile warning when a large projectile is about to hit *(deferred by the owner, 2026-12-18)*.
+- As built (F5.5):
+  - **Radar:** round, top-right, 150 m (rings at 50 / 100 / 150), rotating with the camera (your facing up). It shows flow-route arrows, enemy dots (Skitter red, Spitter green, hive guards dim) that merge into blobs when crowded, spawn points (closed ones grey), emplacements, squads, the FOB, other players, active objectives and pings. The FOB, objectives and pings clamp to the rim when out of range. Hidden in Command View.
+  - **Top-centre:** a mission line under the FOB bar: `WAVE n / N · X LEFT · m:ss` (mission time), or the PREP / INTERMISSION countdown with the Ready hint; nothing in the sandbox.
+  - **Ally markers:** your squads (name, members alive) and other players' mechs (name, AP bar, `REVIVE` cross while Downed).
 
 ---
 
@@ -503,6 +507,7 @@ Agreed with the owner during the design interview (2026-12-10):
 - Mission flow (F5.1): no auto-revive between waves; world paused in the briefing; timers + host ready-up; 75% refund in prep only; payout as in §10.1 "as built"; waves end on "spawning done + no enemies" (the spawner is F5.2); F2 / Shift+F2 debug skip / win. Agreed 2026-12-17.
 - Spawner (F5.2): spawn groups on a timeline; three named spawn points on the greybox (north, west, east); player-count scaling is a ×1 count hook until M6; boss/elite telegraphs deferred until the first elite; steady trickle with scatter and queueing at the cap; debug spawns still hold a wave open; the strip shows "N LEFT" and Command View pulses active spawn points; test mission 150 → 300 → 600. Agreed 2026-12-17.
 - Bonus objectives (F5.3): points + debrief credits (victory only) + secret unlock id per objective; hive 6,000 HP with 10 guards, +10 / 20 s, cap 50, guards hold and don't block waves, released on its death; rescue squad follows the first mech within 15 m and becomes its free squad at the FOB; cache 45 s pausing upload with a one-time 30 + 6 ambush; No-Leak = any enemy FOB damage; available from prep; briefing list, world + Command View markers, debrief section (no HUD tracker); test mission has all four with hive 400/400, rescue 300/300, cache 200/600 + `secret.cache_test`, No-Leak 0/800. Agreed 2026-12-17.
+- HUD v2 (F5.5): round rotating radar, 150 m fixed, contents: enemies (dots / blobs), friendlies, emplacements, FOB, pings, objectives, spawn points and route arrows; out-of-range FOB / objectives / pings on the rim; hidden in Command View. Wave / left / mission time folded into the top-centre block (the mission strip removed). Ally markers for squads now and players from M6. The incoming-projectile warning is deferred. F5.4 skipped for now. Agreed 2026-12-18.
 
 ## 18. Open Questions
 Add questions here instead of deciding them silently. Remove them once the owner answers (and add the answer to §17).

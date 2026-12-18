@@ -20,6 +20,10 @@ public class MissionFlowTest
     private static Godot.Collections.Dictionary State(Node scene) =>
         (Godot.Collections.Dictionary)scene.FindChild("MissionScreens", true, false)!.Get("state");
 
+    /// <summary>The HUD's top-centre mission line (F5.5; was the mission strip in F5.1).</summary>
+    private static string MissionLine(Node scene) =>
+        ((Godot.Collections.Dictionary)scene.FindChild("Hud", true, false)!.Call("get_state"))["mission_line"].AsString();
+
     private static async Task SimSeconds(Node root, double s)
     {
         var clock = Bootstrap.Services.Get<GameClock>();
@@ -56,7 +60,7 @@ public class MissionFlowTest
             AssertThat(emp.PrepPhase).IsTrue();
             await SimSeconds(scene, 0.5);
             await CvBuildTest.ProcessFrames(scene, 2);
-            AssertThat(State(scene)["strip"].AsString()).Contains("PREP");
+            AssertThat(MissionLine(scene)).Contains("PREP");
             AssertThat(sim.PhaseTimeLeft).IsLess(60f);
 
             // F5.3: objectives exist from prep: the hive with its first guards, the stranded squad, markers, visuals.
@@ -74,7 +78,7 @@ public class MissionFlowTest
             await CvBuildTest.ProcessFrames(scene, 2);
             AssertThat(sim.Phase).IsEqual(MissionPhase.Wave);
             AssertThat(emp.PrepPhase).IsFalse();
-            AssertThat(State(scene)["strip"].AsString()).Contains("WAVE  1 / 3");
+            AssertThat(MissionLine(scene)).Contains("WAVE  1 / 3");
 
             // F5.2: wave 1 spawns its own Skitters at the north spawn point over 45 s; the wave can't clear yet.
             var b = scene.GetNode<Bootstrap>("/root/Bootstrap");
@@ -92,7 +96,7 @@ public class MissionFlowTest
             AssertThat(sim.WaveRemaining).IsGreater(140);
             AssertThat(b.GetSpawnActivity() & (1L << world.SpawnPointIndex("north"))).IsNotEqual(0L);
             await CvBuildTest.ProcessFrames(scene, 2);
-            AssertThat(State(scene)["strip"].AsString()).Contains("LEFT");
+            AssertThat(MissionLine(scene)).Contains("LEFT");
 
             // F2 skip force-ends the wave: pending spawns are dropped.
             b.SendDebugMission(0);
@@ -103,7 +107,7 @@ public class MissionFlowTest
             await SimSeconds(scene, 0.5);
             AssertThat(enemies.Count).IsEqual(0);
             await CvBuildTest.ProcessFrames(scene, 2);
-            AssertThat(State(scene)["strip"].AsString()).Contains("INTERMISSION");
+            AssertThat(MissionLine(scene)).Contains("INTERMISSION");
 
             // F5.3: destroying the hive closes the west spawn point.
             var spawnWorld = Bootstrap.Services.Get<Bulwark.Sim.World.SimWorld>();

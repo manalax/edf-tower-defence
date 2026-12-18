@@ -44,6 +44,7 @@ public partial class CombatBench : Node, ISimTickable
             if (arg.StartsWith("--target=") && int.TryParse(arg["--target=".Length..], out int t)) Target = t;
             if (arg == "--squads") _withSquads = true;
             if (arg == "--wave") _withWave = true;
+            if (arg == "--radar") _withRadar = true;
         }
         _enemies = Bootstrap.Services.Get<EnemySim>();
         _corpses = Bootstrap.Services.Get<CorpseSim>();
@@ -58,6 +59,9 @@ public partial class CombatBench : Node, ISimTickable
 
     private bool _withSquads;
     private bool _withWave;
+    private bool _withRadar;
+    private double _radarMsSum, _radarMsMax;
+    private int _radarInRange, _radarSlow;
     private bool _waveBegun;
     private double _spawnerMsSum;
     private int _squadsBought;
@@ -144,6 +148,16 @@ public partial class CombatBench : Node, ISimTickable
             _projMs[_n] = _projectiles.System.LastTickMs;
             if (_withSquads && Bootstrap.Services.TryGet(out Bulwark.Sim.Squads.SquadSim? sqs)) _squadMsSum += sqs.LastTickMs;
             if (_withWave) _spawnerMsSum += Bootstrap.Services.Get<Bulwark.Sim.Mission.WaveSpawner>().LastTickMs;
+            if (_withRadar)
+            {
+                // F5.5: the HUD radar's per-frame C# work (binning + route arrows + marshalling) around the field centre.
+                var b = GetNode<Bootstrap>("/root/Bootstrap");
+                var r = b.GetRadar(new Vector3(0, 0, -20), 0.3f, 150f);
+                _radarMsSum += b.LastRadarMs;
+                _radarMsMax = Math.Max(_radarMsMax, b.LastRadarMs);
+                if (b.LastRadarMs > 1.0) _radarSlow++;
+                _radarInRange = r["in_range"].AsInt32();
+            }
             _liveSum += _projectiles.Pool.Count;
             _n++;
         }
@@ -167,6 +181,8 @@ public partial class CombatBench : Node, ISimTickable
         GD.Print($"BENCH   corpse ms/tick median={c.Med:0.000} p95={c.P95:0.000} max={c.Max:0.000} (budget 1)");
         if (_withSquads && Bootstrap.Services.TryGet(out Bulwark.Sim.Squads.SquadSim? sq2))
             GD.Print($"BENCH   squads: bought={_squadsBought} left={sq2.Squads.Count} alive members={sq2.MembersAlive} squad sim ms/tick avg={_squadMsSum / _n:0.000}");
+        if (_withRadar)
+            GD.Print($"BENCH   radar: in range={_radarInRange} ms/frame avg={_radarMsSum / _n:0.000} max={_radarMsMax:0.000} frames>1ms={_radarSlow}/{_n} (budget 0.5)");
         if (_withWave)
         {
             var ws = Bootstrap.Services.Get<Bulwark.Sim.Mission.WaveSpawner>();
