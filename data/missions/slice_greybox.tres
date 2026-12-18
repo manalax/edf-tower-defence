@@ -1,0 +1,183 @@
+[gd_resource type="Resource" script_class="MissionDef" format=3]
+
+[ext_resource type="Script" path="res://src/Data/MissionDef.cs" id="1_mission"]
+[ext_resource type="Script" path="res://src/Data/WaveDef.cs" id="2_wave"]
+[ext_resource type="Script" path="res://src/Data/SpawnGroupDef.cs" id="3_group"]
+[ext_resource type="Script" path="res://src/Data/ObjectiveDef.cs" id="4_objective"]
+
+[sub_resource type="Resource" id="Resource_w1g1"]
+script = ExtResource("3_group")
+EnemyId = "enemy.skitter"
+Count = 120
+SpawnPoint = "north"
+StartTime = 0.0
+Duration = 60.0
+
+[sub_resource type="Resource" id="Resource_w1"]
+script = ExtResource("2_wave")
+Label = "Scouts"
+MaxDuration = 300.0
+Boss = false
+Groups = Array[ExtResource("3_group")]([SubResource("Resource_w1g1")])
+
+[sub_resource type="Resource" id="Resource_w2g1"]
+script = ExtResource("3_group")
+EnemyId = "enemy.skitter"
+Count = 120
+SpawnPoint = "north"
+StartTime = 0.0
+Duration = 70.0
+
+[sub_resource type="Resource" id="Resource_w2g2"]
+script = ExtResource("3_group")
+EnemyId = "enemy.skitter"
+Count = 60
+SpawnPoint = "west"
+StartTime = 20.0
+Duration = 50.0
+
+[sub_resource type="Resource" id="Resource_w2g3"]
+script = ExtResource("3_group")
+EnemyId = "enemy.spitter"
+Count = 30
+SpawnPoint = "north"
+StartTime = 30.0
+Duration = 40.0
+
+[sub_resource type="Resource" id="Resource_w2"]
+script = ExtResource("2_wave")
+Label = "Flanking"
+MaxDuration = 300.0
+Boss = false
+Groups = Array[ExtResource("3_group")]([SubResource("Resource_w2g1"), SubResource("Resource_w2g2"), SubResource("Resource_w2g3")])
+
+[sub_resource type="Resource" id="Resource_w3g1"]
+script = ExtResource("3_group")
+EnemyId = "enemy.skitter"
+Count = 300
+SpawnPoint = "*"
+StartTime = 0.0
+Duration = 80.0
+
+[sub_resource type="Resource" id="Resource_w3g2"]
+script = ExtResource("3_group")
+EnemyId = "enemy.spitter"
+Count = 60
+SpawnPoint = "*"
+StartTime = 20.0
+Duration = 60.0
+
+[sub_resource type="Resource" id="Resource_w3"]
+script = ExtResource("2_wave")
+Label = "Pressure"
+MaxDuration = 300.0
+Boss = false
+Groups = Array[ExtResource("3_group")]([SubResource("Resource_w3g1"), SubResource("Resource_w3g2")])
+
+[sub_resource type="Resource" id="Resource_w4g1"]
+script = ExtResource("3_group")
+EnemyId = "enemy.skitter"
+Count = 400
+SpawnPoint = "*"
+StartTime = 0.0
+Duration = 90.0
+
+[sub_resource type="Resource" id="Resource_w4g2"]
+script = ExtResource("3_group")
+EnemyId = "enemy.spitter"
+Count = 100
+SpawnPoint = "*"
+StartTime = 15.0
+Duration = 75.0
+
+[sub_resource type="Resource" id="Resource_w4g3"]
+script = ExtResource("3_group")
+EnemyId = "enemy.skitter"
+Count = 60
+SpawnPoint = "east"
+StartTime = 70.0
+Duration = 5.0
+
+[sub_resource type="Resource" id="Resource_w4"]
+script = ExtResource("2_wave")
+Label = "Siege"
+MaxDuration = 300.0
+Boss = false
+Groups = Array[ExtResource("3_group")]([SubResource("Resource_w4g1"), SubResource("Resource_w4g2"), SubResource("Resource_w4g3")])
+
+[sub_resource type="Resource" id="Resource_w5g1"]
+script = ExtResource("3_group")
+EnemyId = "enemy.skitter"
+Count = 650
+SpawnPoint = "*"
+StartTime = 0.0
+Duration = 100.0
+
+[sub_resource type="Resource" id="Resource_w5g2"]
+script = ExtResource("3_group")
+EnemyId = "enemy.spitter"
+Count = 150
+SpawnPoint = "*"
+StartTime = 10.0
+Duration = 90.0
+
+[sub_resource type="Resource" id="Resource_w5g3"]
+script = ExtResource("3_group")
+EnemyId = "enemy.skitter"
+Count = 100
+SpawnPoint = "north"
+StartTime = 90.0
+Duration = 5.0
+
+[sub_resource type="Resource" id="Resource_w5"]
+script = ExtResource("2_wave")
+Label = "The Tide"
+MaxDuration = 300.0
+Boss = false
+Groups = Array[ExtResource("3_group")]([SubResource("Resource_w5g1"), SubResource("Resource_w5g2"), SubResource("Resource_w5g3")])
+
+[sub_resource type="Resource" id="Resource_o1"]
+script = ExtResource("4_objective")
+Kind = 0
+DisplayName = "Destroy the Forward Hive"
+Description = "A hive mound guards the west approach. Destroy it to close the west spawn for the rest of the mission. It keeps releasing guards."
+MarkerId = "hive_west"
+RewardPoints = 400
+RewardCredits = 400
+SpawnPointId = "west"
+
+[sub_resource type="Resource" id="Resource_o2"]
+script = ExtResource("4_objective")
+Kind = 2
+DisplayName = "Recover the Data Cache"
+Description = "Hold the cache zone in the east for 45 s while it uploads. Expect an ambush."
+MarkerId = "cache_east"
+RewardPoints = 200
+RewardCredits = 600
+SecretUnlockId = "secret.slice_cache"
+
+[sub_resource type="Resource" id="Resource_o3"]
+script = ExtResource("4_objective")
+Kind = 3
+DisplayName = "No Leaks"
+Description = "Don't let a single enemy damage the FOB for the whole mission."
+RewardCredits = 800
+
+[resource]
+script = ExtResource("1_mission")
+Id = "mission.slice"
+DisplayName = "Hold the Line"
+Description = "The forward base on the test range is the only thing between the swarm and the valley. Hold it through five waves from the north, west and east. Build in the zone in front of the FOB, take the fight to them in your mech, and command from above when it gets heavy."
+Waves = Array[ExtResource("2_wave")]([SubResource("Resource_w1"), SubResource("Resource_w2"), SubResource("Resource_w3"), SubResource("Resource_w4"), SubResource("Resource_w5")])
+PrepSeconds = 90.0
+IntermissionSeconds = 30.0
+BriefingAutoDeploySeconds = 20.0
+StartingPoints = -1
+EnemyIds = PackedStringArray()
+BasePayout = 1500
+PerWavePayout = 300
+CreditsPerKillPoint = 1.0
+FobBonusFraction = 0.5
+DefeatFraction = 0.5
+AllowDebugCommands = false
+Objectives = Array[ExtResource("4_objective")]([SubResource("Resource_o1"), SubResource("Resource_o2"), SubResource("Resource_o3")])

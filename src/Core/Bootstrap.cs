@@ -249,6 +249,12 @@ public partial class Bootstrap : Node
         MissionCommands.Register(dispatcher, missionSim, OS.IsDebugBuild());
         Events.Subscribe<MissionVictory>(OnMissionVictory);
         Debug.AddProvider("Mission", "phase", () => (int)missionSim.Phase);
+        // F5.6: a mission can lock the debug commands (ids 900–999) host-side, whatever key or client sent them.
+        dispatcher.AddGlobalValidator((in CommandContext ctx) =>
+            ctx.CommandId >= DebugCommandIdMin && ctx.CommandId <= DebugCommandIdMax && !missionSim.DebugAllowed
+                ? CommandResult.Reject(RejectReason.NotPermitted)
+                : CommandResult.Ok);
+        Debug.AddProvider("Mission", "debug cmds allowed", () => missionSim.DebugAllowed ? 1 : 0);
         Debug.AddProvider("Mission", "wave", () => missionSim.CurrentWave + 1);
         Debug.AddProvider("Mission", "survived s", () => mission.SecondsSurvived, "0.0");
 
@@ -620,6 +626,12 @@ public partial class Bootstrap : Node
 
     /// <summary>0 = running, 1 = fail pending (all Downed), 2 = failed.</summary>
     // ---- Mission flow (F5.1) ----
+
+    /// <summary>Debug command id range (CommandCatalog: 900+).</summary>
+    public const ushort DebugCommandIdMin = 900, DebugCommandIdMax = 999;
+
+    /// <summary>F5.6: whether gameplay debug commands are accepted (false in a mission that locks them).</summary>
+    public bool GetDebugCommandsAllowed() => !Services.TryGet(out MissionSim? sim) || sim.DebugAllowed;
 
     /// <summary>Loads a mission (MissionRunner): Briefing with the clock paused.</summary>
     public bool LoadMission(string id)

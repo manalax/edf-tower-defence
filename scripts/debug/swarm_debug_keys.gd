@@ -1,6 +1,7 @@
 ## Sandbox swarm debug keys (F2.1, debug builds only): F6 spawns 100 Skitters at the map spawn point,
 ## Shift+F6 spawns 500, F7 removes all enemies, F8 toggles the flow-field test wall (F2.3), F9 / Shift+F9 spawn 50 / 200 Spitters (F2.7), F10 downs the local mech and F11 fully repairs it (F2.9), F12 adds 1,000 team points (F3.2). Sends a debug command through the C# command pipeline
-## (Bootstrap.SendDebugSwarm); it never touches the sim directly.
+## (Bootstrap.SendDebugSwarm); it never touches the sim directly. Inactive while the loaded mission locks debug
+## commands (F5.6 slice); F3 overlay / F4 flow draw live elsewhere and stay available.
 extends Node
 
 const ACTION_SPAWN := 1
@@ -19,6 +20,9 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _bootstrap == null or not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	# F5.6: a mission (the vertical slice) can lock these; the host also rejects them, this just avoids sending.
+	if not _bootstrap.GetDebugCommandsAllowed():
 		return
 	match event.physical_keycode:
 		KEY_F6:

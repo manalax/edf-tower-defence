@@ -11,7 +11,7 @@ using Godot;
 using static Bulwark.Tests.Mech.MechRuntimeFixture;
 using static GdUnit4.Assertions;
 
-/// <summary>F5.1 in-engine on main.tscn: briefing with the world paused, deploy → prep countdown, Ready → wave,
+/// <summary>F5.1 in-engine on the test mission scene (mission_test.tscn; main.tscn plays the slice since F5.6): briefing with the world paused, deploy → prep countdown, Ready → wave,
 /// clearing → intermission, forced victory → debrief with payout, restart → briefing; the sandbox has no mission.</summary>
 [TestSuite]
 [RequireGodotRuntime]
@@ -36,7 +36,7 @@ public class MissionFlowTest
     {
         bool freeze = Bootstrap.FreezeOnFail;
         Bootstrap.FreezeOnFail = false; // keep the tree running so the test can read the debrief
-        var runner = ISceneRunner.Load("res://scenes/main.tscn", autoFree: true);
+        var runner = ISceneRunner.Load("res://scenes/test/mission_test.tscn", autoFree: true);
         var scene = (Node)runner.Scene();
         var sim = Bootstrap.Services.Get<MissionSim>();
         var clock = Bootstrap.Services.Get<GameClock>();

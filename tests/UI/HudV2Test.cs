@@ -12,7 +12,7 @@ using Godot;
 using static Bulwark.Tests.Mech.MechRuntimeFixture;
 using static GdUnit4.Assertions;
 
-/// <summary>F5.5 in-engine on main.tscn: the radar (contacts, FOB, rim-clamped objectives, routes, hidden in Command
+/// <summary>F5.5 in-engine on the test mission scene (mission_test.tscn): the radar (contacts, FOB, rim-clamped objectives, routes, hidden in Command
 /// View), the top-centre mission line, and ally markers for squads and a stand-in second player.</summary>
 [TestSuite]
 [RequireGodotRuntime]
@@ -40,7 +40,7 @@ public class HudV2Test
     {
         bool freeze = Bootstrap.FreezeOnFail;
         Bootstrap.FreezeOnFail = false;
-        var runner = ISceneRunner.Load("res://scenes/main.tscn", autoFree: true);
+        var runner = ISceneRunner.Load("res://scenes/test/mission_test.tscn", autoFree: true);
         var scene = (Node)runner.Scene();
         var clock = Bootstrap.Services.Get<GameClock>();
         var reg = Bootstrap.Services.Get<MechRegistry>();
@@ -58,6 +58,9 @@ public class HudV2Test
             var enemies = Bootstrap.Services.Get<EnemySim>();
             byte skitter = enemies.Types.TypeIdOf("enemy.skitter");
             for (int i = 0; i < 20; i++) enemies.Spawn(skitter, mech.GlobalPosition + new Vector3(i - 10, 0, -60));
+            // The flow field is solved on a worker after the map loads; the route arrows need it.
+            var world = Bootstrap.Services.Get<Bulwark.Sim.World.SimWorld>();
+            for (int i = 0; i < 600 && world.Flow is null; i++) await PhysicsFrames(scene, 1);
             await CvBuildTest.ProcessFrames(scene, 3);
             var radar = Radar(scene);
             AssertThat(radar["visible"].AsBool()).IsTrue();

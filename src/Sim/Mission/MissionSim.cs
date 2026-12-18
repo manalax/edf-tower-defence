@@ -60,6 +60,9 @@ public sealed class MissionStats
     public float DefeatFraction = 0.5f;
     public ObjectiveStats[] Objectives = Array.Empty<ObjectiveStats>();
 
+    /// <summary>F5.6: false locks the gameplay-changing debug commands (ids 900–999) for this mission.</summary>
+    public bool AllowDebugCommands = true;
+
     /// <summary>
     /// Cross-reference check (F5.2): every group's enemy id must exist and every named spawn point must be on the map.
     /// </summary>
@@ -202,6 +205,9 @@ public sealed class MissionSim : ISimTickable
     public float FobHpFractionAtEnd { get; private set; } = 1f;
 
     private float _clearTimer;
+
+    /// <summary>Debug commands are allowed: no mission loaded (sandbox), or the mission allows them (F5.6).</summary>
+    public bool DebugAllowed => Mission is null || Mission.AllowDebugCommands;
 
     public bool IsPlaying => Phase is MissionPhase.Prep or MissionPhase.Wave or MissionPhase.Intermission;
 

@@ -37,6 +37,10 @@ public partial class MissionDef : DefBase
     /// <summary>Defeat pays this fraction of the per-wave and kill parts (no base, no FOB bonus).</summary>
     [Export] public float DefeatFraction { get; set; } = 0.5f;
 
+    /// <summary>F5.6: false locks the gameplay-changing debug commands (spawn, clear, skip, repair, points…) while
+    /// this mission is loaded. Read-only debug views (overlay, flow draw) are unaffected.</summary>
+    [Export] public bool AllowDebugCommands { get; set; } = true;
+
     /// <summary>Bonus objectives (F5.3, GDD §10.2; 1–3 for real missions).</summary>
     [Export] public Godot.Collections.Array<ObjectiveDef> Objectives { get; set; } = new();
 
@@ -52,7 +56,7 @@ public partial class MissionDef : DefBase
             IntermissionSeconds = IntermissionSeconds, BriefingAutoDeploySeconds = BriefingAutoDeploySeconds,
             StartingPoints = StartingPoints, EnemyIds = EnemyIds is { Length: > 0 } ? EnemyIds : DeriveEnemyIds(waves), BasePayout = BasePayout,
             PerWavePayout = PerWavePayout, CreditsPerKillPoint = CreditsPerKillPoint, FobBonusFraction = FobBonusFraction,
-            DefeatFraction = DefeatFraction, Objectives = objectives,
+            DefeatFraction = DefeatFraction, Objectives = objectives, AllowDebugCommands = AllowDebugCommands,
         };
     }
 
