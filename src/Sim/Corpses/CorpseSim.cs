@@ -61,7 +61,23 @@ public sealed class CorpseSim : ISimTickable, IPileHeight
     /// <summary>Upward share of a hit impulse (a shot pops the body up a little).</summary>
     public const float HitLift = 0.35f;
 
+    /// <summary>Most neighbours that push a corpse sideways per tick (cost bound).</summary>
     public const int MaxNeighbours = 8;
+
+    /// <summary>
+    /// Most nearby bodies checked for support (resting on top) per tick. Support must see the whole local pile:
+    /// with only the first few bodies, which ones counted changed every tick and settled corpses popped up and down.
+    /// </summary>
+    public const int MaxSupportScan = 48;
+
+    /// <summary>
+    /// Lift onto a pile per tick is at most max(this × dt, one corpse thickness), so support changes never
+    /// teleport a body several layers up.
+    /// </summary>
+    public const float MaxRiseSpeed = 6f;
+
+    /// <summary>How fast a resting body sinks when its support drops by less than a layer (m/s).</summary>
+    public const float MaxSettleSpeed = 1.5f;
 
     public readonly Vector3[] Position;
     public readonly Vector3[] PrevPosition;
@@ -433,10 +449,10 @@ public sealed class CorpseSim : ISimTickable, IPileHeight
             float ground = hf is not null ? hf.Sample(pos.X, pos.Z) + half : pos.Y;
             float support = ground;
             float pushX = 0f, pushZ = 0f;
-            int used = 0;
+            int used = 0, scanned = 0;
             int cx = _hash.CellX(pos.X), cz = _hash.CellZ(pos.Z);
-            for (int z = Math.Max(0, cz - 1); z <= Math.Min(_hash.CellsZ - 1, cz + 1) && used < MaxNeighbours; z++)
-                for (int x = Math.Max(0, cx - 1); x <= Math.Min(_hash.CellsX - 1, cx + 1) && used < MaxNeighbours; x++)
+            for (int z = Math.Max(0, cz - 1); z <= Math.Min(_hash.CellsZ - 1, cz + 1) && scanned < MaxSupportScan; z++)
+                for (int x = Math.Max(0, cx - 1); x <= Math.Min(_hash.CellsX - 1, cx + 1) && scanned < MaxSupportScan; x++)
                     foreach (int o in _hash.CellItems(z * _hash.CellsX + x))
                     {
                         if (o == s || _activeIndex[o] < 0 || State[o] != CorpseState.Active) continue;
@@ -445,7 +461,7 @@ public sealed class CorpseSim : ISimTickable, IPileHeight
                         float contact = (type.CorpseRadius + ot.CorpseRadius) * 0.85f;
                         float dx = pos.X - q.X, dz = pos.Z - q.Z, d2 = dx * dx + dz * dz;
                         if (d2 >= contact * contact) continue;
-                        if (++used > MaxNeighbours) break;
+                        if (++scanned > MaxSupportScan) break;
                         float d = MathF.Sqrt(d2);
                         if (Seq[o] < Seq[s] && d < contact * 0.75f)
                         {
@@ -453,20 +469,26 @@ public sealed class CorpseSim : ISimTickable, IPileHeight
                             float top = q.Y + ot.CorpseThickness * 0.5f + half;
                             if (top > support) support = top;
                         }
-                        else if (MathF.Abs(q.Y - pos.Y) < type.CorpseThickness)
+                        else if (used < MaxNeighbours && MathF.Abs(q.Y - pos.Y) < type.CorpseThickness
+                                 && !(Seq[o] > Seq[s] && d < contact * 0.75f)) // a newer body climbing onto me doesn't shove me out
                         {
                             // Same layer: slide apart.
                             float ux = d > 1e-4f ? dx / d : ((Seq[s] & 1) == 0 ? 1f : -1f), uz = d > 1e-4f ? dz / d : 0f;
                             float overlap = contact - d;
                             pushX += ux * overlap * 0.25f;
                             pushZ += uz * overlap * 0.25f;
+                            used++;
                         }
                     }
 
-            // Integrate.
-            vel.Y -= Gravity * dt;
+            // Integrate. A body that rested last tick and still has support within a layer below it settles
+            // down gently instead of free-falling, so small support changes in a dense pile don't pop it.
+            float prevY = PrevPosition[s].Y;
+            bool resting = vel.Y == 0f && prevY - support <= type.CorpseThickness;
+            if (!resting) vel.Y -= Gravity * dt;
             MoveXZ(flow, ref pos, vel.X * dt + pushX, vel.Z * dt + pushZ, ref vel);
-            pos.Y += vel.Y * dt;
+            if (resting) pos.Y = MathF.Max(MathF.Min(support, pos.Y), pos.Y - MaxSettleSpeed * dt);
+            else pos.Y += vel.Y * dt;
             if (hf is not null)
             {
                 ground = hf.Sample(pos.X, pos.Z) + half;
@@ -475,7 +497,10 @@ public sealed class CorpseSim : ISimTickable, IPileHeight
             bool grounded = false;
             if (pos.Y <= support)
             {
-                pos.Y = support;
+                // Never below the terrain; lifted onto a pile by at most one layer per tick (no popping when
+                // support shifts).
+                float rise = MaxRiseSpeed * dt;
+                pos.Y = MathF.Max(ground, MathF.Min(support, MathF.Max(pos.Y, prevY) + rise));
                 vel.Y = vel.Y < -BounceSpeed ? -vel.Y * Bounce : 0f;
                 grounded = vel.Y == 0f;
             }

@@ -130,6 +130,38 @@ public class CorpseSimTest
         AssertThat(minSpeed).IsLess(7f * 1.12f * EnemySim.CrawlSpeedFactor + 0.05f);
     }
 
+    /// <summary>
+    /// Playtest bug: in dense piles, settled corpses popped up and down between ticks (up to 2.8 m), which showed
+    /// as flickering. A settled pile must stay still.
+    /// </summary>
+    [TestCase]
+    public void DensePilesStayStillOnceSettled()
+    {
+        var rig = new CombatRig(goal: false);
+        var rng = new Random(1);
+        const int n = 400;
+        float side = MathF.Sqrt(n) * 0.5f; // ~4 bodies per m², several layers deep
+        for (int i = 0; i < n; i++)
+            rig.Corpses.Spawn(0, new Vector3((float)rng.NextDouble() * side, 0, (float)rng.NextDouble() * side), Vector3.Zero, (float)rng.NextDouble() * 6f);
+        rig.Ticks(600);
+        var c = rig.Corpses;
+        var y = new float[c.Capacity];
+        float maxDy = 0f, maxY = 0f;
+        for (int t = 0; t < 120; t++)
+        {
+            for (int i = 0; i < c.Count; i++) { int s = c.ActiveSlot(i); y[s] = c.Position[s].Y; }
+            rig.Ticks(1);
+            for (int i = 0; i < c.Count; i++)
+            {
+                int s = c.ActiveSlot(i);
+                maxDy = MathF.Max(maxDy, MathF.Abs(c.Position[s].Y - y[s]));
+                maxY = MathF.Max(maxY, c.Position[s].Y - rig.Ground(c.Position[s].X, c.Position[s].Z));
+            }
+        }
+        AssertThat(maxDy).IsLess(0.01f);
+        AssertThat(maxY).IsGreater(0.7f); // still piled, not flattened
+    }
+
     [TestCase]
     public void DeterministicPiles()
     {
