@@ -133,6 +133,7 @@ Strategy: **single-player vertical slice first**, built on the host-authoritativ
 - [~] **F5.6 Vertical slice mission.** One complete defence mission on the greybox map, playable start to finish in single player.
   - AC: the owner playtests and signs off. **← Vertical slice gate**
   - 2026-12-18: built, **awaiting owner playtest sign-off** (see `docs/PLAYTEST.md`). `data/missions/slice_greybox.tres` (`mission.slice` "Hold the Line": prep 90 s, 5 waves 120 / 210 / 360 / 560 / 900, intermissions 30 s, Hive + Data Cache + No-Leak, 500 starting points) is `main.tscn`'s mission; `MissionDef.AllowDebugCommands` (false for the slice) + a host-side global validator rejecting debug commands 900–999; `swarm_debug_keys.gd` skips them; the test mission moved to `scenes/test/mission_test.tscn`. Tests: `SliceMissionTest` (data, lockout on main, sandbox still allows). Tuning is by the numbers only (no pre-check run, owner's choice).
+  - 2026-12-21: owner asked to remove the training dummies (the moving target and the static one) from the playtest: `main.tscn` overrides the sandbox's `TrainingRange` to no dummies; the sandbox and tests keep them. `SliceMissionTest` checks both.
 
 ## M6 — Co-op Networking
 - [ ] **F6.1 ENetTransport + dev join args.** `--host`, `--join <ip>`, simulated latency/loss.

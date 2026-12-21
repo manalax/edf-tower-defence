@@ -7,6 +7,7 @@ using Bulwark.Data;
 using Bulwark.Net.Commands;
 using Bulwark.Sim.Mission;
 using Bulwark.Sim.Swarm;
+using Bulwark.Sim.Targets;
 using Bulwark.Tests.CommandView;
 using GdUnit4;
 using Godot;
@@ -53,6 +54,8 @@ public class SliceMissionTest
             AssertThat(screens["briefing_name"].AsString()).IsEqual("Hold the Line");
             AssertThat(screens["briefing_waves"].AsInt32()).IsEqual(5);
             AssertThat(screens["briefing_objectives"].AsInt32()).IsEqual(3);
+            // The playtest has no training dummies (the sandbox keeps them).
+            AssertThat(Bootstrap.Services.Get<DummyTargets>().Count).IsEqual(0);
 
             var b = scene.GetNode<Bootstrap>("/root/Bootstrap");
             var sim = Bootstrap.Services.Get<MissionSim>();
@@ -99,6 +102,7 @@ public class SliceMissionTest
         await CvBuildTest.ProcessFrames(root, 3);
         var b = root.GetNode<Bootstrap>("/root/Bootstrap");
         AssertThat(b.GetDebugCommandsAllowed()).IsTrue();
+        AssertThat(Bootstrap.Services.Get<DummyTargets>().Count).IsEqual(2);
         var enemies = Bootstrap.Services.Get<EnemySim>();
         b.SendDebugSwarm(1, 10);
         await PhysicsFrames(root, 3);

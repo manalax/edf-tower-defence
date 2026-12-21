@@ -10,3 +10,8 @@
 [node name="MissionRunner" type="Node" parent="."]
 script = ExtResource("2_mission")
 MissionId = "mission.slice"
+
+[node name="TrainingRange" parent="MechSandbox"]
+Positions = PackedVector2Array()
+Speeds = PackedFloat32Array()
+HalfSpans = PackedFloat32Array()
