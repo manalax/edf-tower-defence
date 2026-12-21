@@ -24,6 +24,11 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Only the active camera may touch the mouse: in game scenes the mech camera is current,
+	# and releasing RMB (fire right arm) here used to un-capture the mouse.
+	if not current:
+		_looking = false
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_RIGHT:
