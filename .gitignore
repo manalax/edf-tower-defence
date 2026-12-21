@@ -7,8 +7,8 @@ export_credentials.cfg
 
 # .NET
 .mono/
-bin/
-obj/
+/bin/
+/obj/
 *.user
 TestResults/
 gdunit4_testadapter*/
