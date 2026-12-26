@@ -90,6 +90,11 @@ public partial class EnemyDef : DefBase
     [Export] public int AttackFrames { get; set; } = 12;
     /// <summary>Metres travelled per walk cycle.</summary>
     [Export] public float StrideLength { get; set; } = 1.6f;
+    /// <summary>
+    /// Uniform scale applied to the baked mesh by the swarm and corpse renderers (the art is baked at 1×).
+    /// Keep the body dimensions (Radius, Height, corpse size, stride, separation) in step with it.
+    /// </summary>
+    [Export] public float ModelScale { get; set; } = 1f;
     [Export] public Color EyeColor { get; set; } = new(1f, 0.5f, 0.15f);
 
     [ExportGroup("Economy")]
@@ -164,6 +169,7 @@ public partial class EnemyDef : DefBase
         if (SpeedVariance is < 0f or > 0.5f) p.Add("SpeedVariance must be in 0..0.5.");
         if (KillPoints < 0) p.Add("KillPoints must be >= 0.");
         Positive(p, nameof(StrideLength), StrideLength);
+        Positive(p, nameof(ModelScale), ModelScale);
         Positive(p, nameof(SeparationRadius), SeparationRadius);
         Positive(p, nameof(SeparationWeight), SeparationWeight);
         if (OverlapPush is < 0f or > 1f) p.Add("OverlapPush must be in 0..1.");

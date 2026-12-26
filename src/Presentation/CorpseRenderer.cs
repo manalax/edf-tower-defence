@@ -26,6 +26,7 @@ public partial class CorpseRenderer : Node3D
     private MultiMeshInstance3D[] _layers = Array.Empty<MultiMeshInstance3D>();
     private float[][] _buffers = Array.Empty<float[]>();
     private int[] _counts = Array.Empty<int>();
+    private float[] _scales = Array.Empty<float>();
 
     public int VisibleInstances { get; private set; }
 
@@ -41,14 +42,17 @@ public partial class CorpseRenderer : Node3D
         _layers = new MultiMeshInstance3D[types.Count];
         _buffers = new float[types.Count][];
         _counts = new int[types.Count];
+        _scales = new float[types.Count];
         int cap = _corpses.Capacity;
         for (int t = 0; t < types.Count; t++)
         {
             Mesh mesh = new BoxMesh { Size = new Vector3(0.9f, 0.5f, 1.5f) };
             Material material = new StandardMaterial3D { AlbedoColor = new Color(0.2f, 0.12f, 0.1f) };
+            _scales[t] = 1f;
             if (catalog.TryGet<EnemyDef>(types[t].Id, out var def) && def.VisualMesh is not null && def.DeadVatTexture is not null)
             {
                 mesh = def.VisualMesh;
+                _scales[t] = def.ModelScale;
                 var mat = new ShaderMaterial { Shader = shader };
                 mat.SetShaderParameter("vat_texture", def.DeadVatTexture);
                 mat.SetShaderParameter("frame_count", 1);
@@ -92,7 +96,7 @@ public partial class CorpseRenderer : Node3D
             var pos = c.PrevPosition[s].Lerp(c.Position[s], alpha);
             float yaw = InstanceWriter.LerpAngle(c.PrevYaw[s], c.Yaw[s], alpha);
             float roll = c.PrevRoll[s] + (c.Roll[s] - c.PrevRoll[s]) * alpha;
-            var basis = new Basis(Vector3.Up, yaw) * new Basis(Vector3.Back, roll); // roll about the body's long axis
+            var basis = (new Basis(Vector3.Up, yaw) * new Basis(Vector3.Back, roll)).Scaled(new Vector3(_scales[t], _scales[t], _scales[t])); // roll about the body's long axis
             var custom = new Vector4(0f, 0f, 0f, InstanceWriter.Jitter((uint)c.Seq[s]));
             InstanceWriter.WriteBasis(_buffers[t].AsSpan(_counts[t]++ * Stride, Stride), basis, pos, custom);
         }

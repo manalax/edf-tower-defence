@@ -11,12 +11,12 @@ public static class InstanceWriter
 {
     public const int StrideWithCustom = 16;
 
-    /// <summary>Rotation about +Y by <paramref name="yaw"/> (Godot: 0 faces −Z), at <paramref name="origin"/>.</summary>
-    public static void WriteYaw(Span<float> dst, Vector3 origin, float yaw, Vector4 custom)
+    /// <summary>Rotation about +Y by <paramref name="yaw"/> (Godot: 0 faces −Z), uniformly scaled, at <paramref name="origin"/>.</summary>
+    public static void WriteYaw(Span<float> dst, Vector3 origin, float yaw, Vector4 custom, float scale = 1f)
     {
-        float c = MathF.Cos(yaw), s = MathF.Sin(yaw);
+        float c = MathF.Cos(yaw) * scale, s = MathF.Sin(yaw) * scale;
         dst[0] = c; dst[1] = 0f; dst[2] = s; dst[3] = origin.X;
-        dst[4] = 0f; dst[5] = 1f; dst[6] = 0f; dst[7] = origin.Y;
+        dst[4] = 0f; dst[5] = scale; dst[6] = 0f; dst[7] = origin.Y;
         dst[8] = -s; dst[9] = 0f; dst[10] = c; dst[11] = origin.Z;
         dst[12] = custom.X; dst[13] = custom.Y; dst[14] = custom.Z; dst[15] = custom.W;
     }

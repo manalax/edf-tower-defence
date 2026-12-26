@@ -50,9 +50,9 @@ public class SwarmSandboxTest
             var toGoal = new Vector2(goal.X - enemies.Position[s].X, goal.Z - enemies.Position[s].Z).Normalized();
             dotSum += new Vector2(v.X, v.Z).Normalized().Dot(toGoal); // heading south (separation spreads them a little)
             var hf = world.HeightField!;
-            AssertThat(MathF.Abs(enemies.Position[s].Y - (hf.Sample(enemies.Position[s].X, enemies.Position[s].Z) + 0.9f))).IsLess(0.01f);
+            AssertThat(MathF.Abs(enemies.Position[s].Y - (hf.Sample(enemies.Position[s].X, enemies.Position[s].Z) + enemies.Types[enemies.TypeId[s]].Height))).IsLess(0.01f);
         }
-        AssertThat(dotSum / enemies.Count).IsGreater(0.95f);
+        AssertThat(dotSum / enemies.Count).IsGreater(0.85f); // bigger bodies (1.5×) spread wider
         AssertThat(renderer.VisibleInstances).IsEqual(100);
 
         runner.SimulateKeyPress(Key.Shift);
@@ -84,7 +84,7 @@ public class SwarmSandboxTest
         await PhysicsFrames(root, 5 * 60);
         // F3.1 replaced the crowd-at-the-ring stop-gap: enemies go for the bunker walls and bite them.
         AssertThat(enemies.AtGoalCount).IsEqual(0);
-        AssertThat(enemies.AttackingCount).IsGreater(10);
+        AssertThat(enemies.AttackingCount).IsGreater(6); // fewer fit along the walls at 1.5× body size
         AssertThat(fob.Hp).IsLess(fob.Stats.MaxHp);
         for (int k = 0; k < enemies.Count; k++)
         {

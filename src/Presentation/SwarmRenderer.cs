@@ -48,6 +48,7 @@ public partial class SwarmRenderer : Node3D
         public Mesh? Mesh;
         public ShaderMaterial? Material;
         public float Stride = 1.6f;
+        public float Scale = 1f;
     }
 
     private EnemySim? _enemies;
@@ -98,6 +99,7 @@ public partial class SwarmRenderer : Node3D
             if (catalog.TryGet<EnemyDef>(types[t].Id, out var def) && def.VisualMesh is not null)
             {
                 visual.Mesh = def.VisualMesh;
+                visual.Scale = def.ModelScale;
                 if (def.VatTexture is not null)
                 {
                     var mat = new ShaderMaterial { Shader = shader };
@@ -201,6 +203,7 @@ public partial class SwarmRenderer : Node3D
             var v = e.Velocity[s];
             int t = e.TypeId[s];
             float stride = t < _visuals.Length ? _visuals[t].Stride : 1.6f;
+            float scale = t < _visuals.Length ? _visuals[t].Scale : 1f;
             float phase = e.AnimPhase[s] + MathF.Sqrt(v.X * v.X + v.Z * v.Z) * alpha * tickDt / stride;
             phase -= MathF.Floor(phase);
             float clip = 0f;
@@ -212,7 +215,7 @@ public partial class SwarmRenderer : Node3D
                 phase = MathF.Min(0.999f, e.AttackPhase[s] + (clipLen > 0f ? alpha * tickDt / clipLen : 0f));
             }
             var custom = new Vector4(clip, phase, e.HitFlash[s] / EnemySim.HitFlashSeconds, InstanceWriter.Jitter(e.NetId[s]));
-            InstanceWriter.WriteYaw(b.Buffer.AsSpan(b.Cursor++ * Stride, Stride), pos, yaw, custom);
+            InstanceWriter.WriteYaw(b.Buffer.AsSpan(b.Cursor++ * Stride, Stride), pos, yaw, custom, scale);
         }
 
         // Upload this frame's buckets and blank the ones that just emptied.

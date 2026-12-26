@@ -41,7 +41,7 @@ public class MeleeSandboxTest
             // Converge, surround, bite.
             SendInput(0f, 0f, yaw);
             await PhysicsFrames(root, 5 * 60);
-            AssertThat(enemies.AttackingCount).IsGreater(6);
+            AssertThat(enemies.AttackingCount).IsGreater(4); // ~6 fit in the ring around a mech at 1.5× body size
             AssertThat(mech.GetAP()).IsLess(ap0 - 500f);
             AssertThat(damaged).IsGreater(10);
             AssertThat(mech.GetAP()).IsGreaterEqual(0f);

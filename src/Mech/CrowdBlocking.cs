@@ -23,7 +23,13 @@ public struct CrowdContact
 /// </summary>
 public static class CrowdBlocking
 {
-    /// <summary>How many directly-ahead contacts each mode can shove aside.</summary>
+    /// <summary>
+    /// Body radius that counts as one contact; bigger bodies resist in proportion to their radius (the crowd's
+    /// face width), so scaling enemies up doesn't let a walking mech through a ring of fewer, larger bodies.
+    /// </summary>
+    public const float ReferenceRadius = 0.8f;
+
+    /// <summary>How many directly-ahead reference-size contacts each mode can shove aside.</summary>
     public const float WalkPush = 2f;
     public const float BoostPush = 8f;
 
@@ -35,7 +41,7 @@ public static class CrowdBlocking
     /// moves each contact out of the mech's radius, see <see cref="PushOut"/>); false if it blocked or nothing
     /// was in the way.
     /// </summary>
-    /// <param name="resistance">Weighted count of contacts ahead.</param>
+    /// <param name="resistance">Count of contacts ahead, weighted by how directly ahead and how big they are.</param>
     public static bool Resolve(Vector3 feet, float mechRadius, ref Vector3 velocity, bool boosting, bool dashing,
         ReadOnlySpan<CrowdContact> contacts, out float resistance)
     {
@@ -57,7 +63,7 @@ public static class CrowdBlocking
             // into a flat crowd slides along it instead of stopping dead.
             ax += dx / d;
             az += dz / d;
-            if (ahead > AheadCos) resistance += ahead;
+            if (ahead > AheadCos) resistance += ahead * (c.Radius > 0f ? c.Radius / ReferenceRadius : 1f);
         }
         if (resistance <= 0f) return false;
         float push = dashing ? float.PositiveInfinity : boosting ? BoostPush : WalkPush;
