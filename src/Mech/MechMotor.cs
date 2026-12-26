@@ -18,6 +18,9 @@ public struct MechIntent
     /// <summary>Jump pressed (edge, consumed once).</summary>
     public bool Jump;
 
+    /// <summary>Jump held: fires the jump jets while airborne (lift, paid in energy).</summary>
+    public bool JumpHeld;
+
     /// <summary>Boost held.</summary>
     public bool Boost;
 
@@ -53,14 +56,18 @@ public struct MechMotorState
     /// <summary>Hold-boost was active (and paid for) during the last step.</summary>
     public bool Boosting;
 
+    /// <summary>The jump jets were firing (and paid for) during the last step.</summary>
+    public bool Jetting;
+
     /// <summary>A quick-boost fired during the last step.</summary>
     public bool QuickBoosted;
 }
 
 /// <summary>
 /// Pure movement model for a mech (GDD §3.1/§3.4): inertia, a body turn-rate cap, aim-relative
-/// strafing (not tank controls), jump and gravity, plus boost (F1.2): hold-boost raises top speed,
-/// quick-boost dashes, boosting in the air gives lift; all paid from <see cref="MechEnergy"/>.
+/// strafing (not tank controls), jump and gravity, plus boost (F1.2): hold-boost raises top speed (on the ground
+/// and in the air), quick-boost dashes, and holding Jump in the air fires the jump jets for lift; all paid from
+/// <see cref="MechEnergy"/>.
 /// <see cref="MechController"/> feeds the result to CharacterBody3D.MoveAndSlide, then writes the
 /// post-collision velocity back.
 /// </summary>
@@ -80,13 +87,14 @@ public static class MechMotor
     }
 
     /// <summary>
-    /// Order: turn body → quick-boost (burst) → hold-boost (drain; redline cancels it) → horizontal
-    /// inertia → vertical (jump / gravity / lift) → energy regen.
+    /// Order: turn body → quick-boost (burst) → hold-boost and jump jets (drain; redline cancels them) →
+    /// horizontal inertia → vertical (jump / gravity / jet lift) → energy regen.
     /// </summary>
     public static void Step(ref MechMotorState state, ref MechEnergy energy, in MechIntent intent,
         in MechMovementStats stats, in MechEnergyStats energyStats, bool grounded, float dt)
     {
         state.Boosting = false;
+        state.Jetting = false;
         state.QuickBoosted = false;
         if (dt <= 0f) return;
 
@@ -116,11 +124,13 @@ public static class MechMotor
             state.QuickBoosted = true;
         }
 
-        // Hold-boost: only costs energy when there is something to boost: moving on the ground, or
-        // lift in the air (legs without lift, e.g. tanks, can't air-boost at all).
-        bool wantsBoost = intent.Boost && (grounded ? hasInput : stats.LiftAcceleration > 0f);
-        float drain = (grounded ? stats.BoostDrain : stats.LiftDrain) * dt;
-        state.Boosting = wantsBoost && energy.TryDrain(drain, energyStats);
+        // Hold-boost: horizontal speed only, on the ground and in the air; costs energy only while moving.
+        state.Boosting = intent.Boost && hasInput && energy.TryDrain(stats.BoostDrain * dt, energyStats);
+
+        // Jump jets: hold Jump while airborne for lift (legs without lift, e.g. tanks, have no jets).
+        // Not on the take-off step, so the hop itself is unchanged.
+        bool wantsJets = intent.JumpHeld && !grounded && stats.LiftAcceleration > 0f;
+        state.Jetting = wantsJets && energy.TryDrain(stats.LiftDrain * dt, energyStats);
 
         // Horizontal inertia (skipped on the dash step so the dash speed is kept exactly).
         if (!state.QuickBoosted)
@@ -138,7 +148,7 @@ public static class MechMotor
         else
         {
             float falling = vy - stats.Gravity * dt;
-            vy = state.Boosting
+            vy = state.Jetting
                 ? MathF.Max(falling, MathF.Min(falling + stats.LiftAcceleration * dt, stats.MaxLiftSpeed)) // lift never slows a faster rise
                 : falling;
         }

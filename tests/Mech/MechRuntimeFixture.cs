@@ -40,7 +40,7 @@ internal static class MechRuntimeFixture
     /// <summary>Sends a movement command through the real host pipeline (CommandSender → loopback → dispatcher).</summary>
     public static void SendInput(float moveX, float moveForward, float aimYaw, float aimPitch = 0f, bool jump = false, bool boost = false,
         bool fireRight = false, Vector3? aimPoint = null, bool fireLeft = false, bool fireShoulder = false, bool reload = false,
-        bool quickBoost = false) =>
+        bool quickBoost = false, bool jumpHeld = false) =>
         Bootstrap.Services.Get<CommandSender>().Send(new PlayerInputCommand
         {
             MoveX = moveX,
@@ -52,7 +52,8 @@ internal static class MechRuntimeFixture
                 | (fireLeft ? MechButtons.FireLeft : MechButtons.None)
                 | (fireShoulder ? MechButtons.FireShoulder : MechButtons.None)
                 | (reload ? MechButtons.Reload : MechButtons.None)
-                | (quickBoost ? MechButtons.QuickBoost : MechButtons.None),
+                | (quickBoost ? MechButtons.QuickBoost : MechButtons.None)
+                | (jumpHeld ? MechButtons.JumpHeld : MechButtons.None),
             AimPoint = aimPoint ?? Vector3.Zero,
         });
 }

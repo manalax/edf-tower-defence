@@ -29,7 +29,7 @@ The vertical slice (ROADMAP F5.6) is one complete defence mission, **Hold the Li
 | | Keyboard / mouse | Gamepad |
 |---|---|---|
 | Move / aim | WASD / mouse | left / right stick |
-| Jump | Space | A |
+| Jump (hold in the air: jump jets) | Space | A |
 | Hold-boost / quick-boost | Shift / Q | LB / B |
 | Fire right / left arm | RMB / LMB | RT / LT |
 | Shoulder missiles / reload | F / R | RB / X |

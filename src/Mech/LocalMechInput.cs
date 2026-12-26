@@ -147,6 +147,7 @@ public partial class LocalMechInput : Node, ISimTickable
             // sent exactly once even when several sim ticks run in one frame.
             Buttons = (_jumpLatched ? MechButtons.Jump : MechButtons.None)
                 | (_quickBoostLatched ? MechButtons.QuickBoost : MechButtons.None)
+                | (Input.IsActionPressed("jump") ? MechButtons.JumpHeld : MechButtons.None)
                 | (Input.IsActionPressed("boost") ? MechButtons.Boost : MechButtons.None)
                 | (fireRight ? MechButtons.FireRight : MechButtons.None)
                 | (fireLeft ? MechButtons.FireLeft : MechButtons.None)

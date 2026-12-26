@@ -107,6 +107,9 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
     /// <summary>Hold-boost was active during the last physics step.</summary>
     public bool IsBoosting => _state.Boosting;
 
+    /// <summary>The jump jets fired during the last physics step.</summary>
+    public bool IsJetting => _state.Jetting;
+
     public float BodyYaw => _state.BodyYaw;
 
     public Vector3 MotorVelocity => _state.Velocity;
@@ -427,6 +430,7 @@ public partial class MechController : CharacterBody3D, IMechInputSink, IWeaponHo
         _restTimer = 0f;
         _state.Velocity = Vector3.Zero;
         _state.Boosting = false;
+        _state.Jetting = false;
         Velocity = Vector3.Zero;
         BodyShape?.SetDeferred(CollisionShape3D.PropertyName.Disabled, true);
         _events?.Publish(new Bulwark.Sim.Combat.MechKnockedDown(PeerId, dir, GlobalPosition));

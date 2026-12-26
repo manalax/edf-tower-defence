@@ -111,14 +111,15 @@ public class MechBoostTest
     }
 
     [TestCase]
-    public void AirBoostLiftsUntilRedline()
+    public void JumpJetsLiftUntilRedline()
     {
         var s = new MechMotorState();
         var e = MechEnergy.Full(EStats);
-        var lift = new MechIntent { Boost = true };
+        var lift = new MechIntent { JumpHeld = true };
         Run(ref s, ref e, lift, 1.0f, grounded: false);
         AssertThat(s.Velocity.Y).IsEqualApprox(Stats.MaxLiftSpeed, 1e-3f); // climbing, capped
-        AssertThat(s.Boosting).IsTrue();
+        AssertThat(s.Jetting).IsTrue();
+        AssertThat(s.Boosting).IsFalse(); // no boost needed
 
         Run(ref s, ref e, lift, EStats.Capacity / Stats.LiftDrain, grounded: false);
         AssertThat(e.Redlined).IsTrue();
@@ -126,13 +127,13 @@ public class MechBoostTest
     }
 
     [TestCase]
-    public void LegsWithoutLiftCannotAirBoost()
+    public void LegsWithoutLiftHaveNoJets()
     {
         var tank = Stats with { LiftAcceleration = 0f, MaxLiftSpeed = 0f, JumpVelocity = 0f };
         var s = new MechMotorState();
         var e = MechEnergy.Full(EStats);
-        MechMotor.Step(ref s, ref e, new MechIntent { Boost = true, Move = new Vector2(0, 1) }, tank, EStats, false, Dt);
-        AssertThat(s.Boosting).IsFalse();
+        MechMotor.Step(ref s, ref e, new MechIntent { JumpHeld = true }, tank, EStats, false, Dt);
+        AssertThat(s.Jetting).IsFalse();
         AssertThat(e.Current).IsEqual(EStats.Capacity);
         AssertThat(s.Velocity.Y).IsEqualApprox(-Stats.Gravity * Dt, 1e-5f);
 
@@ -147,8 +148,45 @@ public class MechBoostTest
     {
         var s = new MechMotorState { Velocity = new Vector3(0, Stats.JumpVelocity, 0) }; // 7 m/s > MaxLift 6
         var e = MechEnergy.Full(EStats);
-        MechMotor.Step(ref s, ref e, new MechIntent { Boost = true }, Stats, EStats, false, Dt);
+        MechMotor.Step(ref s, ref e, new MechIntent { JumpHeld = true }, Stats, EStats, false, Dt);
         AssertThat(s.Velocity.Y).IsEqualApprox(Stats.JumpVelocity - Stats.Gravity * Dt, 1e-4f);
+    }
+
+    [TestCase]
+    public void AirBoostGivesHorizontalSpeedButNoLift()
+    {
+        var s = new MechMotorState();
+        var e = MechEnergy.Full(EStats);
+        var boost = new MechIntent { Move = new Vector2(0, 1), Boost = true };
+        MechMotor.Step(ref s, ref e, boost, Stats, EStats, false, Dt);
+        AssertThat(s.Boosting).IsTrue();
+        AssertThat(s.Jetting).IsFalse();
+        AssertThat(s.Velocity.Y).IsEqualApprox(-Stats.Gravity * Dt, 1e-5f); // falling as normal
+        AssertThat(e.Current).IsEqualApprox(EStats.Capacity - Stats.BoostDrain * Dt, 1e-3f);
+        Run(ref s, ref e, boost, 3f, grounded: false);
+        AssertThat(Speed(s)).IsEqualApprox(Stats.BoostSpeed, 1e-2f); // air control is slower, but it gets there
+    }
+
+    [TestCase]
+    public void JetsAndBoostTogetherClimbFastAndPayBoth()
+    {
+        var s = new MechMotorState();
+        var e = MechEnergy.Full(EStats);
+        MechMotor.Step(ref s, ref e, new MechIntent { Move = new Vector2(0, 1), Boost = true, JumpHeld = true }, Stats, EStats, false, Dt);
+        AssertThat(s.Boosting).IsTrue();
+        AssertThat(s.Jetting).IsTrue();
+        AssertThat(e.Current).IsEqualApprox(EStats.Capacity - (Stats.BoostDrain + Stats.LiftDrain) * Dt, 1e-3f);
+    }
+
+    [TestCase]
+    public void HoldingJumpOnTheGroundIsJustTheHop()
+    {
+        var s = new MechMotorState();
+        var e = MechEnergy.Full(EStats);
+        MechMotor.Step(ref s, ref e, new MechIntent { Jump = true, JumpHeld = true }, Stats, EStats, true, Dt);
+        AssertThat(s.Velocity.Y).IsEqual(Stats.JumpVelocity);
+        AssertThat(s.Jetting).IsFalse();
+        AssertThat(e.Current).IsEqual(EStats.Capacity);
     }
 #pragma warning restore GdUnit0501
 }

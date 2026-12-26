@@ -79,8 +79,8 @@ Heavier mechs (relative to capacity) are slower to accelerate and turn. Ground a
 ### 3.4 Controls (modernised Armored Core feel)
 - **Movement:** WASD / left stick. Mechs accelerate and decelerate with inertia.
 - **Aim/turn:** mouse / right stick. Yaw is **capped by the Legs' turn rate**, so you can't flick 180° instantly. The camera can lead the body slightly, and the body catches up at the turn-rate cap. Pitch is free within ±60°.
-- **Boost:** hold the Boost button to boost (energy drain, higher speed). A separate Quick Boost button gives a quick-boost dash (energy burst). When airborne, boost gives lift.
-- **Jump:** short hop. Reverse-joint legs jump much higher.
+- **Boost:** hold the Boost button to boost (energy drain, higher speed). A separate Quick Boost button gives a quick-boost dash (energy burst). Boost raises horizontal speed on the ground and in the air; it gives no lift.
+- **Jump:** short hop. Reverse-joint legs jump much higher. **Jump jets:** keep holding Jump (or press it again) while airborne for lift (energy drain, locked out at redline). Legs without lift (Tank) have no jets. Jets and Boost together give a fast climbing glide, paying both drains.
 - **Fire:** RMB/LMB or triggers fire the right/left arm. A dedicated button fires the shoulder weapon.
 - **FCS auto-aim:** a lock box sits in the centre of the screen. Targets inside it within lock range get **soft-locked**: arm weapons auto-correct toward the locked target's predicted position. Lock-on weapons (missiles) accumulate locks over time, up to `Max Locks`. Manual aim still matters for targets outside the box and for weak points.
 - **Lock cycling:** a button cycles the priority target inside the box.
@@ -510,6 +510,7 @@ Agreed with the owner during the design interview (2026-12-10):
 - Bonus objectives (F5.3): points + debrief credits (victory only) + secret unlock id per objective; hive 6,000 HP with 10 guards, +10 / 20 s, cap 50, guards hold and don't block waves, released on its death; rescue squad follows the first mech within 15 m and becomes its free squad at the FOB; cache 45 s pausing upload with a one-time 30 + 6 ambush; No-Leak = any enemy FOB damage; available from prep; briefing list, world + Command View markers, debrief section (no HUD tracker); test mission has all four with hive 400/400, rescue 300/300, cache 200/600 + `secret.cache_test`, No-Leak 0/800. Agreed 2026-12-17.
 - HUD v2 (F5.5): round rotating radar, 150 m fixed, contents: enemies (dots / blobs), friendlies, emplacements, FOB, pings, objectives, spawn points and route arrows; out-of-range FOB / objectives / pings on the rim; hidden in Command View. Wave / left / mission time folded into the top-centre block (the mission strip removed). Ally markers for squads now and players from M6. The incoming-projectile warning is deferred. F5.4 skipped for now. Agreed 2026-12-18.
 - Vertical slice (F5.6): a new `mission.slice` as the default (test mission kept in `scenes/test/mission_test.tscn`); about 12–15 min, 5 waves, winnable first try with building; Hive + Cache + No-Leak; 500 starting points; gameplay debug keys locked (F3 / F4 kept); no automated or pre-check playthrough; playtest from the editor with `docs/PLAYTEST.md`; ticked only after owner sign-off. Agreed 2026-12-18.
+- Jump jets (playtest refactor of F1.2): lift in the air comes from holding Jump, not Boost. Boost in the air only adds horizontal speed (ground boost drain); jets use the old air-boost lift numbers and drain (350/s, redline rules); both can be combined. Agreed 2026-12-26.
 
 ## 18. Open Questions
 Add questions here instead of deciding them silently. Remove them once the owner answers (and add the answer to §17).

@@ -57,8 +57,10 @@ func _draw() -> void:
 	var speed_text := "SPD %4d km/h" % roundi(kmh)
 	HudStyle.draw_text(self, Vector2(x, 146), speed_text, HudStyle.FONT_MED, HudStyle.WHITE)
 	var boosting: bool = mech.IsBoosting
-	if boosting:
-		HudStyle.draw_text(self, Vector2(x + 200, 146), "BOOST", HudStyle.FONT_MED, HudStyle.CYAN)
+	var jetting: bool = mech.IsJetting
+	if boosting or jetting:
+		var tag := "BOOST+JET" if boosting and jetting else ("JET" if jetting else "BOOST")
+		HudStyle.draw_text(self, Vector2(x + 200, 146), tag, HudStyle.FONT_MED, HudStyle.CYAN)
 	var qb: float = mech.GetQuickBoostReady()
 	var qb_rect := Rect2(x + 290, 134, 90, 8)
 	draw_rect(qb_rect, HudStyle.CYAN_DIM, false, HudStyle.LINE_THIN)

@@ -173,7 +173,7 @@ public class MechControllerTest
     }
 
     [TestCase]
-    public async Task AirBoostLiftsHigherThanAPlainJump()
+    public async Task HoldingJumpFiresJetsHigherThanAPlainJump()
     {
         var (_, mech) = await Setup();
         float startY = mech.GlobalPosition.Y;
@@ -183,9 +183,17 @@ public class MechControllerTest
         SendInput(0f, 0f, aimYaw: 0f);
         await PhysicsFrames(mech, 40);
 
+        // Boost alone no longer lifts: same height as a plain jump.
         SendInput(0f, 0f, aimYaw: 0f, jump: true, boost: true);
-        float boostedPeak = await PeakAbove(mech, startY, 90);
-        AssertThat(boostedPeak).IsGreater(plainPeak + 2f);
+        float boostOnlyPeak = await PeakAbove(mech, startY, 90);
+        AssertThat(boostOnlyPeak).IsEqualApprox(plainPeak, 0.15f);
+        SendInput(0f, 0f, aimYaw: 0f);
+        await PhysicsFrames(mech, 40);
+
+        // Holding Jump fires the jump jets, no boost needed.
+        SendInput(0f, 0f, aimYaw: 0f, jump: true, jumpHeld: true);
+        float jetPeak = await PeakAbove(mech, startY, 90);
+        AssertThat(jetPeak).IsGreater(plainPeak + 2f);
         AssertThat(mech.Energy.Current).IsLess(mech.EnergyStats.Capacity);
     }
 

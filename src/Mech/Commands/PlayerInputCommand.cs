@@ -7,7 +7,7 @@ using Godot;
 
 /// <summary>Button bits carried by <see cref="PlayerInputCommand"/>. Append only.</summary>
 [Flags]
-public enum MechButtons : byte
+public enum MechButtons : ushort
 {
     None = 0,
 
@@ -32,8 +32,11 @@ public enum MechButtons : byte
     /// <summary>Shoulder trigger was pressed at least once since the previous command (salvo, F1.7).</summary>
     FireShoulder = 1 << 6,
 
-    /// <summary>Reload was pressed at least once since the previous command (F1.7). Last free bit of the byte.</summary>
+    /// <summary>Reload was pressed at least once since the previous command (F1.7).</summary>
     Reload = 1 << 7,
+
+    /// <summary>Jump is held (state, sent every tick while held): fires the jump jets in the air.</summary>
+    JumpHeld = 1 << 8,
 }
 
 /// <summary>
@@ -65,7 +68,7 @@ public struct PlayerInputCommand : ICommand
         writer.WriteFloat(MoveForward);
         writer.WriteFloat(AimYaw);
         writer.WriteFloat(AimPitch);
-        writer.WriteByte((byte)Buttons);
+        writer.WriteUShort((ushort)Buttons);
         writer.WriteVector3(AimPoint);
     }
 
@@ -76,7 +79,7 @@ public struct PlayerInputCommand : ICommand
         MoveForward = reader.ReadFloat();
         AimYaw = reader.ReadFloat();
         AimPitch = reader.ReadFloat();
-        Buttons = (MechButtons)reader.ReadByte();
+        Buttons = (MechButtons)reader.ReadUShort();
         AimPoint = reader.ReadVector3();
     }
 }
